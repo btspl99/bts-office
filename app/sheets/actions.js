@@ -494,50 +494,52 @@
   };
   A.pasteExternal = (html, text, mode = 'all') => {
     if (guard(null, [{ ...S().sel }])) return;
-    const s = S(); let grid = null, styles = null;
-    if (html && /<table/i.test(html)) {
-      try {
-        const doc = new DOMParser().parseFromString(html, 'text/html'); const tbl = doc.querySelector('table');
-        if (tbl) {
-          grid = []; styles = []; const occupied = {};
-          [...tbl.rows].forEach((tr, ri) => {
-            let ci = 0; grid[ri] = grid[ri] || []; styles[ri] = styles[ri] || [];
-            for (const td of tr.cells) {
-              while (occupied[ri + ',' + ci]) ci++;
-              const rs = +td.rowSpan || 1, cs = +td.colSpan || 1;
-              let t = td.innerText !== undefined ? td.innerText : td.textContent; t = t.replace(/ /g, ' ').replace(/\n$/, '');
-              grid[ri][ci] = t;
-              const st = {}; const cssS = td.getAttribute('style') || '';
-              const cs2 = (p) => { const m = new RegExp('(?:^|;)\\s*' + p + '\\s*:\\s*([^;]+)', 'i').exec(cssS); return m ? m[1].trim() : ''; };
-              if (/bold|[6-9]00/.test(cs2('font-weight')) || td.querySelector('b,strong')) st.b = true;
-              if (/italic/.test(cs2('font-style')) || td.querySelector('i,em')) st.i = true;
-              const bg = cs2('background-color') || cs2('background'); if (bg && !/transparent|none|initial/.test(bg)) st.fill = toHex(bg);
-              const col = cs2('color'); if (col) { const h = toHex(col); if (h && h !== '#000000') st.color = h; }
-              const al = cs2('text-align'); if (/center|right|left/.test(al)) st.h = al.match(/center|right|left/)[0];
-              styles[ri][ci] = Object.keys(st).filter(k => st[k]).length ? st : null;
-              for (let a = 0; a < rs; a++) for (let b = 0; b < cs; b++) occupied[(ri + a) + ',' + (ci + b)] = true;
-              ci += cs;
-            }
-          });
-        }
-      } catch (e) { console.warn(e); grid = null; }
+    const s = S();
+    const T = window.BTSClip ? BTSClip.table(html, text) : null;
+    if (!T || !T.rows.length) return;
+    let grid = T.rows, merges = T.merges, colW = T.colW, rowH = T.rowH;
+    if (mode === 'transpose') {
+      const t = []; grid.forEach((row, r) => row.forEach((v, c) => { (t[c] = t[c] || [])[r] = v; })); grid = t;
+      merges = merges.map(m => ({ r0: m.c0, c0: m.r0, r1: m.c1, c1: m.r1 })); [colW, rowH] = [rowH, colW];
     }
-    if (!grid) { if (text == null) return; text = text.replace(/\r\n$/, '').replace(/\n$/, ''); grid = text.includes('\t') || text.includes('\n') ? SU.parseDelimited(text, '\t') : [[text]]; }
-    if (mode === 'transpose') { const t = []; grid.forEach((row, r) => row.forEach((v, c) => { (t[c] = t[c] || [])[r] = v; })); grid = t; if (styles) { const ts = []; styles.forEach((row, r) => row.forEach((v, c) => { (ts[c] = ts[c] || [])[r] = v; })); styles = ts; } }
     const r0 = s.sel.r0, c0 = s.sel.c0;
+    const H = grid.length, W = Math.max(1, ...grid.map(r => r ? r.length : 0));
+    const dst = { r0, c0, r1: r0 + H - 1, c1: c0 + W - 1 };
+    if (dst.r1 >= SU.MAXR || dst.c1 >= SU.MAXC) { BTS.toast('That doesn’t fit here — paste nearer the top-left of the sheet.', { error: true }); return; }
+    if (s.merges.some(m => SU.intersects(m, dst) && !(m.r0 >= dst.r0 && m.r1 <= dst.r1 && m.c0 >= dst.c0 && m.c1 <= dst.c1))) { BTS.toast('We can’t do that to a merged cell.', { error: true }); return; }
+    const rich = mode === 'all' && T.source !== 'text';
     wb.run('Paste', () => {
       const cells = [];
-      grid.forEach((row, ri) => row && row.forEach((t, ci) => {
-        if (t === undefined) return; const r = r0 + ri, c = c0 + ci;
-        const res = A.interpret(s, r, c, t);
-        cells.push({ r, c, v: res.error ? t : res.v });
-        if (res.nf && mode !== 'values') wb.setStyle(s, r, c, SU.mergeStyle(s.style(r, c), { nf: res.nf }));
-        if (styles && styles[ri] && styles[ri][ci] && mode === 'all') wb.setStyle(s, r, c, SU.mergeStyle(s.style(r, c), styles[ri][ci]));
+      grid.forEach((row, ri) => row && row.forEach((cell, ci) => {
+        if (cell === undefined) return;
+        const r = r0 + ri, c = c0 + ci;
+        if (cell === null) { cells.push({ r, c, v: null }); return; } // covered by a merged cell
+        const st = cell.style || {};
+        let v, nf = null;
+        if (st.nf === '@') v = cell.text;
+        else if (typeof cell.num === 'number') { v = cell.num; const res = A.interpret(s, r, c, cell.text); nf = st.nf || (res && !res.error && typeof res.v === 'number' ? res.nf : null); }
+        else { const res = A.interpret(s, r, c, cell.text); v = res.error ? cell.text : res.v; nf = res.nf || null; }
+        if (typeof v === 'string' && v.startsWith('=') && T.source !== 'text') v = "'" + v; // never run formulas from another program's text
+        cells.push({ r, c, v: v === '' ? null : v });
+        if (mode !== 'values') {
+          const base = rich ? {} : s.style(r, c);
+          const add = rich ? Object.fromEntries(Object.entries(st).filter(([k]) => k !== 'nf')) : {};
+          if (nf) add.nf = nf;
+          if (typeof v === 'string' && v.includes('\n')) add.wrap = true;
+          if (rich || nf) wb.setStyle(s, r, c, Object.keys({ ...base, ...add }).length ? SU.mergeStyle(rich ? null : base, add) : null);
+        }
       }));
       wb.setContents(s, cells);
+      if (rich) {
+        // merged cells, column widths and row heights come across too (like Excel → Excel)
+        if (merges.length) wb.setProp(s, 'merges', [...s.merges.filter(m => !SU.intersects(m, dst)), ...merges.map(m => ({ r0: r0 + m.r0, c0: c0 + m.c0, r1: r0 + m.r1, c1: c0 + m.c1 }))]);
+        if (colW.some(w => w > 0) && (H > 1 || W > 1)) { const m = new Map(s.colW); colW.forEach((w, i) => { if (w > 0 && i < W) m.set(c0 + i, Math.max(12, Math.min(800, w))); }); wb.setProp(s, 'colW', m); }
+        // numbers that no longer fit their copied column (our fonts measure a little differently) widen it, so no ####
+        { const m = new Map(s.colW); let ch = false; for (let ci = 0; ci < W; ci++) { const c = c0 + ci; for (let ri = 0; ri < H; ri++) { const r = r0 + ri; const v = s.value(r, c); if (typeof v !== 'number' || s.mergeAt(r, c)) continue; const st = s.style(r, c); const need = Math.ceil(Grid.measure(Grid.fontStr(st, 1), s.displayText(r, c)) + 10); if (need > (m.has(c) ? m.get(c) : s.colWidth(c))) { m.set(c, need); ch = true; } } } if (ch) wb.setProp(s, 'colW', m); }
+        if (rowH.some(h => h > 0)) { const m = new Map(s.rowH); rowH.forEach((h, i) => { if (h > 0 && i < H && Math.abs(h - SU.DEF_H) > 2) m.set(r0 + i, Math.max(8, Math.min(400, h))); }); wb.setProp(s, 'rowH', m); }
+      }
     });
-    const h = grid.length, w = Math.max(...grid.map(r => r ? r.length : 0));
-    s.sel = { r0, c0, r1: r0 + h - 1, c1: c0 + Math.max(1, w) - 1 }; s.active = { r: r0, c: c0 }; Grid.notify();
+    s.sel = dst; s.active = { r: r0, c: c0 }; Grid.updateSpacer && Grid.updateSpacer(); Grid.notify();
   };
   function toHex(c) { if (!c) return null; if (c[0] === '#') return c.length === 4 ? '#' + [...c.slice(1)].map(x => x + x).join('') : c.slice(0, 7).toLowerCase(); const m = /rgba?\((\d+)\D+(\d+)\D+(\d+)(?:\D+([\d.]+))?/.exec(c); if (!m) return null; if (m[4] !== undefined && +m[4] === 0) return null; return '#' + [m[1], m[2], m[3]].map(x => (+x).toString(16).padStart(2, '0')).join(''); }
 

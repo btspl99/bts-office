@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.3.2",
+  "date": "2026-12-11",
+  "notes": [
+   "Paste from Excel works properly: copied cells now paste as a real table with their formatting — in Sheets as cells (with number formats such as ₹, bold, fills, borders, merged cells and column widths), in Docs and Slides as a table.",
+   "Pasting a range while typing in a Sheets cell now fills the cells instead of putting everything into one cell.",
+   "Also works for ranges copied from Google Sheets, LibreOffice Calc and tables on web pages."
+  ]
+ },
+ {
   "version": "1.3.1",
   "date": "2026-10-17",
   "notes": [

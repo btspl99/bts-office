@@ -200,6 +200,8 @@
   const KEEP_CLASS = /^(cite|biblio|bib-entry|bib-title|bib-n|ieee|seq|mf|tc-ins|tc-del|tc-c\d|us-[a-z0-9]+|cs-[a-z0-9-]+|listpara|intense|tof|t-hrow|title|subtitle|nospace|caption|tbl|tbl-auto|t-[a-z-]+|no-borders|img-(left|right|center|border|rounded|shadow)|page-break|toc|toc-[a-z0-9-]+|fld|eq|frac|fn-ref|textbox|tb-(left|inline)|cols|cols-[23]|dropcap|tab)$/;
   const KEEP_STYLE = /^(color|background-color|font-weight|font-style|text-decoration|text-decoration-line|font-size|font-family|text-align|vertical-align|margin-left|margin-right|text-indent|list-style-type|width|height|border(-[a-z]+)*|padding(-[a-z]+)*|line-height|margin-top|margin-bottom|text-transform)$/;
   function cleanPasted(html, internal) {
+    // Excel and LibreOffice keep cell formatting in a <style> block — copy it onto the cells first
+    if (!internal && window.BTSClip) html = BTSClip.inlineHTML(html);
     let s = D.sanitize(html);
     const box = document.createElement('div'); box.innerHTML = s;
     $$('*', box).forEach(el => {

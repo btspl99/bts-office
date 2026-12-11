@@ -682,10 +682,40 @@
     if (img) { const url = await BTS.bytesToDataURL(new Uint8Array(await img.arrayBuffer()), img.type); return E.insertImage(url); }
     if (!text && !html && E.clip) return E.pasteInternal();
     if (!text && !html) return BTS.toast('The clipboard is empty');
+    // a range of cells (Excel, Google Sheets, BTS Sheets, a web table) becomes a real slide table
+    if (window.BTSClip && BTSClip.isMultiCell(html, text)) {
+      const T = BTSClip.table(html, text);
+      if (T && T.rows.length && T.width) return E.insertClipTable(T);
+    }
     const content = html ? SL.sanitize(html) : SL.textToHTML(text);
     const W = SL.W(P());
     const el = SL.newElement('text', { x: W * .15, y: SL.H(P()) * .3, w: W * .7, h: 60, html: content, autofit: 'resize' });
     E.addElement(el);
+  };
+
+  E.insertClipTable = (T) => {
+    const W = SL.W(P()), Hs = SL.H(P());
+    const rows = T.rows.slice(0, 60).map(r => r.slice(0, 20).map(cell => {
+      if (cell === null) return { html: '', merged: true };
+      const st = cell.style || {};
+      let inner = BTS.esc(cell.text).replace(/\n/g, '<br>');
+      if (st.b) inner = '<b>' + inner + '</b>'; if (st.i) inner = '<i>' + inner + '</i>'; if (st.u) inner = '<u>' + inner + '</u>';
+      const o = { html: cell.text === '' ? '' : '<p>' + inner + '</p>' };
+      if (st.fill) o.fill = st.fill; if (st.color) o.color = st.color; const al = st.h || cell.alignNum; if (al && al !== 'left') o.align = al; if (st.v) o.valign = st.v; if (st.b) o.bold = true;
+      return o;
+    }));
+    const nc = Math.max(...rows.map(r => r.length)); rows.forEach(r => { while (r.length < nc) r.push({ html: '' }); });
+    for (const m of T.merges) { const c = rows[m.r0] && rows[m.r0][m.c0]; if (!c || m.r0 >= rows.length || m.c0 >= nc) continue; if (m.c1 > m.c0) c.cs = Math.min(m.c1, nc - 1) - m.c0 + 1; if (m.r1 > m.r0) c.rs = Math.min(m.r1, rows.length - 1) - m.r0 + 1; }
+    const anyFill = rows.some(r => r.some(c => c.fill));
+    const size = rows.length > 12 || nc > 7 ? 12 : rows.length > 8 ? 14 : 16;
+    // size each column to its longest entry (merged cells don't count), at least its share of the copied widths
+    const longest = Array(nc).fill(0); T.rows.slice(0, 60).forEach(r => r.slice(0, nc).forEach((c, i) => { if (c && !T.merges.some(m => m.r0 <= T.rows.indexOf(r) && T.rows.indexOf(r) <= m.r1 && m.c0 === i && m.c1 > i)) longest[i] = Math.max(longest[i], ...String(c.text).split('\n').map(x => x.length)); }));
+    const cw = longest.map((n, i) => Math.max(n * size * 0.62 + 28, (T.colW[i] || 64) * 1.1));
+    let tot = cw.reduce((a, b) => a + b, 0);
+    const w = Math.min(W * .92, Math.max(W * .35, tot)), h = Math.min(Hs * .8, rows.length * size * 2.2);
+    const el = SL.newElement('table', { x: (W - w) / 2, y: Math.max(Hs * .12, (Hs - h) / 2), w, h, rows, colW: cw.map(x => x / tot), size, header: !anyFill, banded: !anyFill });
+    E.addElement(el);
+    if (T.rows.length > 60 || T.width > 20) BTS.toast('Only the first 60 rows and 20 columns fit on a slide.');
   };
 
   E.insertImage = (url, opts = {}) => new Promise(res => {

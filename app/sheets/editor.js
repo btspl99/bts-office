@@ -39,7 +39,13 @@
     keys.addEventListener('compositionstart', () => { if (!Ed.state && !A.protectedCheck(true)) { keys.value = ''; } });
     ed.addEventListener('keydown', onEditKey);
     ed.addEventListener('input', () => onEditInput(ed));
-    ed.addEventListener('paste', (e) => { e.preventDefault(); const t = e.clipboardData.getData('text/plain').replace(/\r\n/g, '\n').replace(/\n$/, ''); insertText(ed, t); });
+    ed.addEventListener('paste', (e) => {
+      e.preventDefault();
+      const cd = e.clipboardData, html = cd.getData('text/html'), txt = cd.getData('text/plain');
+      // A range copied from Excel / Google Sheets / a web table goes into the grid as cells, not into this one cell
+      if (Ed.state && Ed.state.src === 'cell' && window.BTSClip && BTSClip.isMultiCell(html, txt)) { Ed.cancel(); A.pasteFromEvent(cd); return; }
+      const t = txt.replace(/\r\n/g, '\n').replace(/\n$/, ''); insertText(ed, t);
+    });
     ed.addEventListener('mouseup', () => updateAssist());
     ed.addEventListener('blur', () => setTimeout(() => { if (Ed.state && Ed.state.src === 'cell' && !document.activeElement.closest('#cell-editor,#fx,.modal-back,.pop,#ac-list,#tabs,#namebox') && document.activeElement !== keys) {/* keep editing (ribbon clicks) */ } }, 0));
     fx.addEventListener('focus', () => { if (A.protectedCheck(true)) { fx.blur(); return; } if (!Ed.state) Ed.start(null, 'edit', 'bar'); else if (Ed.state.src !== 'bar') { Ed.state.src = 'bar'; } });
