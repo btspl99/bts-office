@@ -231,14 +231,13 @@
   async function pasteFromClipboard(plain) {
     D.ensureSel();
     try {
-      if (plain) { D.pasteText(await navigator.clipboard.readText()); return; }
-      const items = await navigator.clipboard.read();
-      for (const it of items) {
-        const img = it.types.find(t => t.startsWith('image/'));
-        if (img) { const b = new Uint8Array(await (await it.getType(img)).arrayBuffer()); D.insertImageURL(await BTS.bytesToDataURL(b, img)); return; }
-      }
-      for (const it of items) if (it.types.includes('text/html')) { const h = await (await it.getType('text/html')).text(); D.pasteHTML(h, /bts-docs|class="(tbl|title|subtitle)/.test(h)); return; }
-      for (const it of items) if (it.types.includes('text/plain')) { D.pasteText(await (await it.getType('text/plain')).text()); return; }
+      // read the clipboard with full formatting (the browser API drops Excel's styles)
+      const c = window.BTSClip ? await BTSClip.read() : { html: '', text: await navigator.clipboard.readText(), image: null };
+      if (plain) { D.pasteText(c.text); return; }
+      if (c.image && (!window.BTSClip || BTSClip.preferImage(c.html, c.text))) { const b = new Uint8Array(await c.image.arrayBuffer()); D.insertImageURL(await BTS.bytesToDataURL(b, c.image.type || 'image/png')); return; }
+      if (c.html) { D.pasteHTML(c.html, /bts-docs|data-bts|class="(tbl|title|subtitle|toc)/.test(c.html) || c.html.includes('doc-content')); return; }
+      if (c.text) { D.pasteText(c.text); return; }
+      BTS.toast('The clipboard is empty');
     } catch (e) {
       if (!document.execCommand('paste')) BTS.toast('Use Ctrl+V to paste (clipboard access was blocked).');
     }
@@ -248,7 +247,8 @@
     e.preventDefault();
     if (D.isProtected()) { BTS.toast('This document is read-only.'); return; }
     const files = [...cd.files].filter(f => f.type.startsWith('image/'));
-    if (files.length) { files.forEach(async f => D.insertImageURL(await BTS.bytesToDataURL(new Uint8Array(await f.arrayBuffer()), f.type), f.name.replace(/\.[^.]+$/, ''))); return; }
+    // Excel/Calc add a picture of the copied cells — paste the table itself unless there is only a picture
+    if (files.length && (!window.BTSClip || BTSClip.preferImage(cd.getData('text/html'), cd.getData('text/plain')))) { files.forEach(async f => D.insertImageURL(await BTS.bytesToDataURL(new Uint8Array(await f.arrayBuffer()), f.type), f.name.replace(/\.[^.]+$/, ''))); return; }
     if (D._plainPaste) { D._plainPaste = false; D.pasteText(cd.getData('text/plain')); return; }
     const html = cd.getData('text/html');
     if (html) D.pasteHTML(html, /data-bts|class="(tbl|title|subtitle|toc)/.test(html) || html.includes('doc-content'));

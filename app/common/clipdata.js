@@ -218,4 +218,37 @@
   }
 
   window.BTSClip = { inlineHTML, table, isMultiCell, parseTSV, _cellStyle: cellStyle };
+
+  /* Spreadsheets (Excel, LibreOffice Calc) also put a PICTURE of the copied cells on the clipboard. Paste the table,
+   * not the picture, unless the clipboard holds nothing but an image (a screenshot, or a picture copied from a page). */
+  BTSClip.preferImage = (html, text) => {
+    if (!html && !String(text || '').trim()) return true;
+    if (!html) return false;
+    if (/<table/i.test(html)) return false;
+    const d = new DOMParser().parseFromString(html, 'text/html');
+    return !!d.querySelector('img') && !(d.body.textContent || '').trim();
+  };
+  /* Read the system clipboard with full formatting (desktop app), falling back to the browser API.
+   * → { html, text, image: Blob|null } */
+  BTSClip.read = async () => {
+    if (window.bts && bts.ext) {
+      try {
+        const r = await bts.ext('clip-read');
+        if (r && (r.html || r.text || r.image)) {
+          let image = null;
+          if (r.image) image = await (await fetch(r.image)).blob();
+          return { html: r.html || '', text: r.text || '', image };
+        }
+      } catch { }
+    }
+    let html = '', text = '', image = null;
+    try {
+      for (const it of await navigator.clipboard.read()) {
+        const t = it.types.find(x => x.startsWith('image/')); if (t && !image) image = await it.getType(t);
+        if (it.types.includes('text/html')) html = await (await it.getType('text/html')).text();
+        if (it.types.includes('text/plain')) text = await (await it.getType('text/plain')).text();
+      }
+    } catch { try { text = await navigator.clipboard.readText(); } catch { } }
+    return { html, text, image };
+  };
 })();

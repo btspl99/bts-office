@@ -4,6 +4,7 @@ Release notes live in [`website/releases.json`](website/releases.json). That one
 
 ## 1.3.2 (2026-12-11)
 - Paste from Excel works properly: copied cells now paste as a real table with their formatting — in Sheets as cells (with number formats such as ₹, bold, fills, borders, merged cells and column widths), in Docs and Slides as a table.
+- The Paste button and right-click Paste now keep Excel's formatting too, and Docs and Slides paste an editable table instead of a picture of the cells.
 - Pasting a range while typing in a Sheets cell now fills the cells instead of putting everything into one cell.
 - Also works for ranges copied from Google Sheets, LibreOffice Calc and tables on web pages.
 

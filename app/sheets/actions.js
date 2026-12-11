@@ -388,7 +388,8 @@
     if (mode === undefined || mode === 'all') { if (document.execCommand('paste')) return; }
     // read system clipboard; if it matches our clip use internal
     let text = null, html = null;
-    try { const items = await navigator.clipboard.read(); for (const it of items) { if (it.types.includes('text/html')) html = await (await it.getType('text/html')).text(); if (it.types.includes('text/plain')) text = await (await it.getType('text/plain')).text(); } } catch { try { text = await navigator.clipboard.readText(); } catch { } }
+    if (window.BTSClip) { const c = await BTSClip.read(); html = c.html || null; text = c.text !== '' || c.html ? c.text : null; }
+    else { try { const items = await navigator.clipboard.read(); for (const it of items) { if (it.types.includes('text/html')) html = await (await it.getType('text/html')).text(); if (it.types.includes('text/plain')) text = await (await it.getType('text/plain')).text(); } } catch { try { text = await navigator.clipboard.readText(); } catch { } } }
     const m = html && /data-bts-clip="([^"]+)"/.exec(html);
     if (A.clip && (!text && !html || (m && m[1] === A.clip.id) || (text !== null && text === A.clipText))) return A.pasteInternal(mode || 'all');
     if (mode && mode !== 'all' && mode !== 'values' && mode !== 'transpose') { if (A.clip) return A.pasteInternal(mode); }

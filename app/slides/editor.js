@@ -675,9 +675,14 @@
       text = dt.getData('text/plain'); html = dt.getData('text/html');
       for (const it of dt.items || []) if (it.kind === 'file' && it.type.startsWith('image/')) img = it.getAsFile();
     } else {
-      try { const items = await navigator.clipboard.read(); for (const it of items) { const t = it.types.find(x => x.startsWith('image/')); if (t) img = await it.getType(t); if (it.types.includes('text/html')) html = await (await it.getType('text/html')).text(); if (it.types.includes('text/plain')) text = await (await it.getType('text/plain')).text(); } }
-      catch { try { text = await navigator.clipboard.readText(); } catch {} }
+      if (window.BTSClip) { const c = await BTSClip.read(); html = c.html; text = c.text; img = c.image; }
+      else {
+        try { const items = await navigator.clipboard.read(); for (const it of items) { const t = it.types.find(x => x.startsWith('image/')); if (t) img = await it.getType(t); if (it.types.includes('text/html')) html = await (await it.getType('text/html')).text(); if (it.types.includes('text/plain')) text = await (await it.getType('text/plain')).text(); } }
+        catch { try { text = await navigator.clipboard.readText(); } catch {} }
+      }
     }
+    // Excel/Calc add a picture of the copied cells — paste the table itself unless there is only a picture
+    if (img && window.BTSClip && !BTSClip.preferImage(html, text)) img = null;
     if (text.startsWith(MARK) && E.clip) return E.pasteInternal();
     if (img) { const url = await BTS.bytesToDataURL(new Uint8Array(await img.arrayBuffer()), img.type); return E.insertImage(url); }
     if (!text && !html && E.clip) return E.pasteInternal();
