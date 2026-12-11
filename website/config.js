@@ -8,5 +8,5 @@ window.BTS_SITE = {
   supportEmail: 'btspl99@gmail.com',
   organisation: 'Bhoomiputra Tech Solutions Private Limited',
   organisationUrl: 'https://btspl.tech',
-  fallback: { version: '1.3.1', file: 'BTS-Office-Setup-1.3.1.exe', size: 106503311, date: '2026-10-17' },
+  fallback: { version: '1.3.2', file: 'BTS-Office-Setup-1.3.2.exe', size: 107155171, date: '2026-12-11' },
 };
