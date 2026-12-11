@@ -1,3 +1,3 @@
-- Hindi and Marathi keyboards: InScript (the standard Windows keyboard), Remington (GAIL) for Kruti Dev typists, and phonetic typing with suggestions as you type. An on-screen keyboard shows where every letter is.
-- New File > Options page: spell-check languages, default save format, how often autosave runs, default font and paper size for new files, cm or inches, default typing language and keyboard.
-- About is now its own page in the File menu.
+- Paste from Excel works properly: copied cells now paste as a real table with their formatting — in Sheets as cells (with number formats such as ₹, bold, fills, borders, merged cells and column widths), in Docs and Slides as a table.
+- Pasting a range while typing in a Sheets cell now fills the cells instead of putting everything into one cell.
+- Also works for ranges copied from Google Sheets, LibreOffice Calc and tables on web pages.
