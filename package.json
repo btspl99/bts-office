@@ -24,7 +24,8 @@
   },
   "dependencies": {
     "electron-log": "^5.4.4",
-    "electron-updater": "^6.8.9"
+    "electron-updater": "^6.8.9",
+    "officecrypto-tool": "^0.0.19"
   },
   "devDependencies": {
     "@fontsource/arimo": "^5.3.0",

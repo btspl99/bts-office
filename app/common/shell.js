@@ -213,6 +213,7 @@
     });
     $$('#titlebar [data-search]').forEach(b => cmds.push({ label: b.dataset.search, group: '', tab: 'Title bar', el: b, icon: b.dataset.searchIcon }));
     if (window.BTSLegacyFonts) cmds.push({ label: 'Convert old Hindi/Marathi fonts (Kruti Dev, Shivaji) to Unicode', group: 'Indian languages', tab: '', run: () => BTSLegacyFonts.dialog(), icon: 'languages' });
+    if (desktop && /^(docx|xlsx|pptx)$/.test(BTS.cfg.saveFormats[0].ext)) { cmds.push({ label: 'Encrypt with password (protect file)', group: 'Info', tab: 'File', run: () => BTS.setPassword(), icon: 'lock' }); if (BTS.filePassword) cmds.push({ label: 'Remove password', group: 'Info', tab: 'File', run: () => BTS.removePassword(), icon: 'lock-open' }); }
     const back = document.createElement('div'); back.className = 'modal-back cmd-back';
     back.innerHTML = `<div class="cmd-pal" role="dialog" aria-label="Search commands"><div class="cmd-in">${icon('lightbulb', 18)}<input placeholder="Tell me what you want to do, for example “insert table” or “page numbers”" spellcheck="false"></div><div class="cmd-list"></div><div class="cmd-foot"><span>↑ ↓ to choose · Enter to run · Esc to close</span><span>${cmds.length} commands</span></div></div>`;
     document.body.appendChild(back);
@@ -295,9 +296,16 @@
     if (f.error) { BTS.toast(f.error, { error: true }); return; }
     if (f.handledElsewhere) return;
     try {
+      // password-protected Word / Excel / PowerPoint files
+      let pw = null;
+      if (desktop && f.data && ENCRYPTABLE.test(extOf(f.name || '')) && f.data[0] === 0xd0 && f.data[1] === 0xcf && await bts.ext('office-is-encrypted', f.data)) {
+        const r = await askOpenPassword(f); if (!r) return;
+        f = { ...f, data: r.data }; pw = r.password;
+      }
       document.body.style.cursor = 'progress';
       BTS.resetProps();
       await BTS.cfg.load(f);
+      BTS.filePassword = pw;
       const ext = extOf(f.name);
       BTS.title = baseOf(f.name);
       BTS.filePath = (BTS.cfg.saveFormats.some(s => s.ext === ext) && nativeExt(ext)) ? f.path || null : null;
@@ -308,6 +316,50 @@
   }
   BTS.loadFile = loadFile;
 
+  /* ---------- password-protected files (Info ▸ Protect) ---------- */
+  const ENCRYPTABLE = /^(docx|docm|dotx|xlsx|xlsm|xltx|pptx|pptm|potx|doc|xls|ppt)$/i;
+  const CAN_ENCRYPT = /^(docx|xlsx|pptx)$/i;
+  BTS.filePassword = null;
+  async function askOpenPassword(f) {
+    let err = '';
+    for (;;) {
+      const pw = await BTS.dialog({
+        title: 'Password required', width: 420,
+        body: `<p style="margin:2px 0 12px;line-height:1.5"><b>${esc(f.name)}</b> is protected. Enter its password to open it.</p>
+          <div class="field"><label for="bts-open-pw">Password</label><input id="bts-open-pw" type="password" autocomplete="off" spellcheck="false"></div>
+          ${err ? `<p class="bts-pw-err" style="color:var(--danger,#c62828);margin:8px 0 0;font-size:12.5px">${esc(err)}</p>` : ''}`,
+        buttons: [{ label: 'Cancel', value: null }, { label: 'Open', primary: true, value: (r) => $('#bts-open-pw', r).value }],
+      });
+      if (pw == null) return null;
+      document.body.style.cursor = 'progress';
+      const r = await bts.ext('office-decrypt', { data: f.data, password: pw });
+      document.body.style.cursor = '';
+      if (r && r.ok) return { data: r.data, password: pw };
+      err = r && r.wrongPassword ? 'That password isn’t right. Passwords are case-sensitive.' : 'This file couldn’t be opened: ' + ((r && r.error) || 'unknown error');
+    }
+  }
+  BTS.setPassword = async () => {
+    const fmt = BTS.cfg.saveFormats[0].ext;
+    if (!desktop) { BTS.toast('Password protection needs the desktop app.'); return; }
+    const res = await BTS.dialog({
+      title: BTS.filePassword ? 'Change password' : 'Encrypt with password', width: 440,
+      body: `<p style="margin:2px 0 12px;line-height:1.5">Anyone opening this file will need the password — in BTS Office and in Microsoft Office. <b>If you forget it, the file can’t be recovered.</b></p>
+        <div class="field"><label for="bts-pw1">Password</label><input id="bts-pw1" type="password" autocomplete="new-password" spellcheck="false"></div>
+        <div class="field"><label for="bts-pw2">Type it again</label><input id="bts-pw2" type="password" autocomplete="new-password" spellcheck="false"></div>
+        <p id="bts-pw-msg" style="color:var(--danger,#c62828);margin:8px 0 0;font-size:12.5px;min-height:1em"></p>`,
+      buttons: [{ label: 'Cancel', value: null }, { label: 'Protect', primary: true, value: (r) => $('#bts-pw1', r).value,
+        validate: (r) => { const a = $('#bts-pw1', r).value, b = $('#bts-pw2', r).value, m = $('#bts-pw-msg', r); if (!a) { m.textContent = 'Type a password.'; return false; } if (a !== b) { m.textContent = 'The two passwords don’t match.'; return false; } return true; } }],
+    });
+    if (res == null) return;
+    BTS.filePassword = res; BTS.markDirty();
+    BTS.toast(`Protected — the password is added when you save as .${fmt}`);
+  };
+  BTS.removePassword = async () => {
+    if (!BTS.filePassword) return;
+    if (!await BTS.confirm('Remove password', 'Anyone will be able to open this file after you save it.', 'Remove password')) return;
+    BTS.filePassword = null; BTS.markDirty(); BTS.toast('Password removed — save the file to keep this change');
+  };
+
   BTS.open = async () => {
     closeBackstage();
     if (desktop) { const f = await bts.openDialog(BTS.cfg.app); if (!f) return; if (BTS.dirty || BTS.hasContent?.()) { if (!f.handledElsewhere) { bts.openApp(null, f.path); } return; } loadFile(f); }
@@ -315,7 +367,14 @@
   };
 
   async function writeOut(ext, path) {
-    const data = await BTS.cfg.save(ext);
+    let data = await BTS.cfg.save(ext);
+    if (BTS.filePassword && desktop) {
+      if (CAN_ENCRYPT.test(ext)) {
+        const r = await bts.ext('office-encrypt', { data, password: BTS.filePassword });
+        if (!r || !r.ok) { BTS.toast('Couldn’t add the password: ' + ((r && r.error) || 'unknown error'), { error: true, ms: 5000 }); return false; }
+        data = r.data;
+      } else BTS.toast(`.${ext} files can’t have a password — this copy is saved without one.`, { ms: 4500 });
+    }
     if (desktop) {
       const r = await bts.writeFile(path, data);
       if (r.error) { BTS.toast('Couldn’t save: ' + r.error, { error: true, ms: 5000 }); return false; }
@@ -410,10 +469,17 @@
       await renderOptions(main);
     } else if (view === 'info') {
       const P = BTS.props; const fld = (k, label, ph) => `<div class="field"><label>${label}</label><input data-prop="${k}" value="${esc(P[k] || '')}" placeholder="${esc(ph || '')}"></div>`;
-      main.innerHTML = `<h1>Info</h1>${cfg.infoHTML ? cfg.infoHTML() : ''}
+      main.innerHTML = `<h1>Info</h1>
+        ${desktop && CAN_ENCRYPT.test(BTS.cfg.saveFormats[0].ext) ? `<div class="bs-protect">
+          <div class="bs-protect-ic ${BTS.filePassword ? 'on' : ''}">${icon(BTS.filePassword ? 'lock' : 'lock-open', 20)}</div>
+          <div class="bs-protect-t"><b>${BTS.filePassword ? 'This file needs a password to open' : 'Anyone can open this file'}</b><span>${BTS.filePassword ? 'The password is used every time you save. It works in Microsoft Office too.' : 'Add a password so only people who know it can open the file.'}</span></div>
+          <div class="bs-protect-b"><button class="btn" data-act="pw-set">${icon('key-round', 15)} ${BTS.filePassword ? 'Change password' : 'Encrypt with password'}</button>${BTS.filePassword ? `<button class="btn" data-act="pw-remove">Remove password</button>` : ''}</div></div>` : ''}
+        ${cfg.infoHTML ? cfg.infoHTML() : ''}
         <h2>Properties</h2><div class="props-grid">${fld('title', 'Title', BTS.title)}${fld('subject', 'Subject')}${fld('author', 'Author', BTS.userName || 'Your name')}${fld('company', 'Company or school')}${fld('keywords', 'Tags', 'Separate with commas')}${fld('category', 'Category')}<div class="field" style="grid-column:1/-1"><label>Comments</label><textarea data-prop="comments">${esc(P.comments || '')}</textarea></div></div>
         <p class="empty-note" style="padding:0">Properties are saved inside the file and show up in Windows Explorer and other office apps.</p>
         <h2>Version history</h2><div class="bs-list" id="bs-versions"><div class="empty-note">Loading…</div></div>`;
+      main.querySelector('[data-act="pw-set"]')?.addEventListener('click', async () => { await BTS.setPassword(); renderBackstage('info'); });
+      main.querySelector('[data-act="pw-remove"]')?.addEventListener('click', async () => { await BTS.removePassword(); renderBackstage('info'); });
       main.querySelectorAll('[data-prop]').forEach(i => i.addEventListener('change', () => { BTS.props[i.dataset.prop] = i.value; BTS.markDirty(); }));
       const vl = main.querySelector('#bs-versions');
       if (!desktop || !BTS.filePath) vl.innerHTML = '<div class="empty-note">Save the file to start keeping versions. Every time you save, BTS Office keeps a copy (the last 30) that you can go back to.</div>';
