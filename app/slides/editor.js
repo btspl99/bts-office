@@ -160,9 +160,11 @@
     const rail = $('#rail'); if (!rail) return;
     const st = rail.scrollTop; rail.innerHTML = '';
     const tw = Math.max(120, rail.clientWidth - 46);
+    let coll = null;
     P().slides.forEach((s, i) => {
       const sec = (P().sections || []).find(x => x.start === s.id);
-      if (sec) { const h = document.createElement('div'); h.className = 'rail-sec'; h.dataset.sec = s.id; h.innerHTML = `${icon('chevron-down', 13)}<span>${BTS.esc(sec.name)}</span>`; rail.appendChild(h); }
+      if (sec) { coll = sec.collapsed && E.view !== 'master' ? sec : null; const h = document.createElement('div'); h.className = 'rail-sec' + (coll ? ' collapsed' : ''); h.dataset.sec = s.id; h.innerHTML = `<button class="sec-tog" title="${coll ? 'Expand' : 'Collapse'} this section" tabindex="-1">${icon(coll ? 'chevron-right' : 'chevron-down', 13)}</button><span>${BTS.esc(sec.name)}</span>${coll ? `<small>${countSection(i)}</small>` : ''}`; rail.appendChild(h); }
+      if (coll && i !== SL.cur) return;
       const it = document.createElement('div');
       it.className = 'rail-item' + (i === SL.cur ? ' cur' : '') + (E.railSel.has(i) ? ' sel' : '') + (s.hidden ? ' hidden-s' : '');
       it.dataset.i = i;
@@ -231,6 +233,7 @@
   function onStageDown(ev) {
     if (ev.button === 2) return onStageContext(ev);
     if (ev.button !== 0) return;
+    if (E.inkTool && E.onInkDown && !ev.target.closest('.ink-ruler')) { ev.preventDefault(); if (E.editing) E.endEdit(); return E.onInkDown(ev); }
     const host = $('#slide-host');
     const hdl = ev.target.closest('.hdl');
     if (hdl) { ev.preventDefault(); return startHandle(ev, hdl.dataset.h, hdl.classList.contains('crop-h')); }
@@ -493,6 +496,7 @@
       if (mode.type === 'text') { if (el.w < 40) el.w = 360; if (moved) el.autofit = 'resize'; }
       E.renderCanvas(); SL.commit(); E.refreshThumb(true);
       if (mode.type === 'text') E.startEdit(el.id);
+      else if (E.onShapeDrawn) E.onShapeDrawn(el);
     };
     addEventListener('pointermove', onMove); addEventListener('pointerup', onUp);
   }
@@ -663,7 +667,7 @@
     if (!E.clip) return false;
     Object.assign(SL.assets, E.clip.assets || {});
     E.clip.n++;
-    const copies = E.clip.els.map(e => { const c = SL.reId(SL.clone(e)); delete c.ph; c.x += 20 * E.clip.n * (E.clip.slide === S().id ? 1 : 0); c.y += 20 * E.clip.n * (E.clip.slide === S().id ? 1 : 0); return c; });
+    const copies = E.clip.els.map(e => { const c0 = SL.clone(e); if (E.clip.slide !== S().id) c0.mk = c0.mk || c0.id; const c = SL.reId(c0); delete c.ph; c.x += 20 * E.clip.n * (E.clip.slide === S().id ? 1 : 0); c.y += 20 * E.clip.n * (E.clip.slide === S().id ? 1 : 0); return c; });
     regroup(copies); S().elements.push(...copies); E.sel = copies.map(c => c.id);
     E.renderCanvas(); SL.commit(); E.refreshThumb(true); E.updateRibbon();
     return true;
@@ -769,7 +773,7 @@
   E.duplicateSlides = () => {
     if (E.masterGuard && E.masterGuard()) return;
     const idx = [...E.railSel].sort((a, b) => a - b); const last = idx[idx.length - 1];
-    const copies = idx.map(i => { const s = SL.clone(P().slides[i]); s.id = SL.uid('s'); s.elements.forEach(SL.reId); regroup(s.elements); return s; });
+    const copies = idx.map(i => { const s = SL.clone(P().slides[i]); s.id = SL.uid('s'); s.elements.forEach(e => { e.mk = e.mk || e.id; SL.reId(e); }); regroup(s.elements); return s; });
     P().slides.splice(last + 1, 0, ...copies); SL.cur = last + copies.length; E.railSel = new Set(copies.map((_, k) => last + 1 + k));
     SL.commit(); E.renderAll();
   };
@@ -838,6 +842,7 @@
   /* ---------- rail interactions ---------- */
   function railDown(ev) {
     const it = ev.target.closest('.rail-item, .sorter-item'); const secH = ev.target.closest('.rail-sec, .sorter-sec');
+    if (secH && ev.button === 0 && ev.target.closest('.sec-tog')) { ev.preventDefault(); E.toggleSection(secH.dataset.sec); return; }
     if (secH && ev.button === 0) { const i = P().slides.findIndex(s => s.id === secH.dataset.sec); E.selectSection(i); return; }
     if (!it) return;
     const i = +it.dataset.i;
@@ -848,10 +853,11 @@
     if (!E.railSel.has(i)) E.railSel = new Set([i]);
     if (E.view === 'master') { E.railSel = new Set([i]); E.goto(i); return; }
     const container = ev.currentTarget; const grid = container.id === 'sorter';
-    const x0 = ev.clientX, y0 = ev.clientY; let dragging = false; let marker = null; let drop = -1;
+    const x0 = ev.clientX, y0 = ev.clientY; let dragging = false; let marker = null; let drop = -1; let badge = null;
     const onMove = (e2) => {
       if (!dragging && Math.hypot(e2.clientX - x0, e2.clientY - y0) < 6) return;
-      if (!dragging) { dragging = true; marker = document.createElement('div'); marker.className = 'drop-marker' + (grid ? ' v' : ''); container.appendChild(marker); container.classList.add('dragging'); }
+      if (!dragging) { dragging = true; marker = document.createElement('div'); marker.className = 'drop-marker' + (grid ? ' v' : ''); container.appendChild(marker); container.classList.add('dragging'); if (E.railSel.size > 1) { badge = document.createElement('div'); badge.className = 'drag-count'; badge.textContent = E.railSel.size + ' slides'; document.body.appendChild(badge); } }
+      if (badge) { badge.style.left = e2.clientX + 14 + 'px'; badge.style.top = e2.clientY + 10 + 'px'; }
       const items = $$(grid ? '.sorter-item' : '.rail-item', container); const cr = container.getBoundingClientRect();
       let best = null;
       for (const n of items) {
@@ -868,12 +874,18 @@
     };
     const onUp = () => {
       removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp);
-      if (marker) marker.remove(); container.classList.remove('dragging');
+      if (marker) marker.remove(); if (badge) badge.remove(); container.classList.remove('dragging');
       if (dragging && drop >= 0) { E.moveSlides([...E.railSel], drop); return; }
       if (!dragging) { E.railSel = new Set([i]); E.goto(i); }
     };
     addEventListener('pointermove', onMove); addEventListener('pointerup', onUp);
   }
+  E.toggleSection = (startId, on) => {
+    const sec = (P().sections || []).find(x => x.start === startId); if (!sec) return;
+    sec.collapsed = on ?? !sec.collapsed; if (!sec.collapsed) delete sec.collapsed;
+    E.renderRail(); if (E.view === 'sorter') E.renderSorter();
+  };
+  E.collapseAllSections = (on) => { (P().sections || []).forEach(s => { if (on) s.collapsed = true; else delete s.collapsed; }); E.renderRail(); if (E.view === 'sorter') E.renderSorter(); };
   E.selectSection = (i) => {
     const secs = P().sections || []; let end = P().slides.length;
     for (let k = i + 1; k < P().slides.length; k++) if (secs.some(s => s.start === P().slides[k].id)) { end = k; break; }
@@ -885,9 +897,11 @@
     const so = $('#sorter'); const st = so.scrollTop; so.innerHTML = '';
     const tw = Math.round(220 * (E.sorterZoom || 1));
     let grid = document.createElement('div'); grid.className = 'sorter-grid'; so.appendChild(grid);
+    let coll = null;
     P().slides.forEach((s, i) => {
       const sec = (P().sections || []).find(x => x.start === s.id);
-      if (sec) { const h = document.createElement('div'); h.className = 'sorter-sec'; h.dataset.sec = s.id; h.innerHTML = `${icon('rows-3', 14)} <span>${BTS.esc(sec.name)}</span> <small>${countSection(i)} slides</small>`; so.appendChild(h); grid = document.createElement('div'); grid.className = 'sorter-grid'; so.appendChild(grid); }
+      if (sec) { coll = sec.collapsed ? sec : null; const h = document.createElement('div'); h.className = 'sorter-sec' + (coll ? ' collapsed' : ''); h.dataset.sec = s.id; h.innerHTML = `<button class="sec-tog" title="${coll ? 'Expand' : 'Collapse'} this section" tabindex="-1">${icon(coll ? 'chevron-right' : 'chevron-down', 14)}</button> <span>${BTS.esc(sec.name)}</span> <small>${countSection(i)} slide${countSection(i) === 1 ? '' : 's'}</small>`; so.appendChild(h); grid = document.createElement('div'); grid.className = 'sorter-grid'; so.appendChild(grid); }
+      if (coll) return;
       const it = document.createElement('div'); it.className = 'sorter-item' + (i === SL.cur ? ' cur' : '') + (E.railSel.has(i) ? ' sel' : '') + (s.hidden ? ' hidden-s' : ''); it.dataset.i = i;
       it.appendChild(SL.thumb(s, P(), tw, i));
       it.insertAdjacentHTML('beforeend', `<div class="sorter-meta"><span class="n">${i + 1}</span>${s.hidden ? icon('eye-off', 13) : ''}${s.transition && s.transition.type !== 'none' ? `<span title="Transition: ${s.transition.type}">${icon('sparkles', 13)}</span>` : ''}${s.transition?.auto ? `<span class="t">${s.transition.auto}s</span>` : ''}</div>`);

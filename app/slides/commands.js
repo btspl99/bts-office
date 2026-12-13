@@ -266,7 +266,7 @@
     if (showFmt) {
       const types = new Set(els.map(e => SL.isLine(e) ? 'shape' : e.type));
       const smart = els.some(e => e.smart);
-      tabF.textContent = smart ? 'SmartArt Design' : types.size === 1 ? ({ image: 'Picture Format', table: 'Table Design', chart: 'Chart Design', icon: 'Graphics Format', equation: 'Equation' }[[...types][0]] || 'Shape Format') : 'Shape Format';
+      tabF.textContent = smart ? 'SmartArt Design' : types.size === 1 ? ({ image: 'Picture Format', table: 'Table Design', chart: 'Chart Design', icon: 'Graphics Format', equation: 'Equation', zoom: 'Zoom', video: 'Video Format', audio: 'Audio Format', ink: 'Ink' }[[...types][0]] || 'Shape Format') : 'Shape Format';
       const vis = new Set(types); if (smart) vis.add('smartart');
       $$('#ribbon [data-panel="format"] .rgroup').forEach(g => { const f = g.dataset.for.split(' '); g.classList.toggle('hidden', !(f.includes('any') || [...vis].some(x => f.includes(x)))); });
       if (el) { const w = $('#size-w'), h = $('#size-h'); if (document.activeElement !== w) w.value = f2(el.w / 96); if (document.activeElement !== h) h.value = f2(el.h / 96); $('#size-lock').checked = !!el.lockAspect || el.type === 'image' || el.type === 'icon'; }

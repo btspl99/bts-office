@@ -112,6 +112,7 @@
       default: g.drawImage(a, 0, 0, W, H); g.globalAlpha = e; g.drawImage(b, 0, 0, W, H); g.globalAlpha = 1;
     }
   }
+  X.drawTransition = drawTransition;
   /* o = { height: 720|1080, secs: 5, useTimings, narration, transitions: 'slides'|'fade'|'none', hidden, onProgress(frac, text), canvas, signal:{cancel} }
    * → { data: Uint8Array, mime, ext, width, height, duration } | null (cancelled) */
   X.exportVideo = async (o = {}) => {
