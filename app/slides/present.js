@@ -12,6 +12,7 @@
   FX.transition = (container, fromNode, toNode, tr) => {
     const type = (tr && tr.type) || 'none'; const dur = reduce() ? 1 : Math.max(50, (tr && tr.dur) || 700);
     const dir = (tr && tr.dir) || 'left';
+    if (FX.customTrans[type] && fromNode) return FX.customTrans[type](container, fromNode, toNode, Object.assign({}, tr, { dur }));
     container.appendChild(toNode);
     if (type === 'none' || !fromNode) { if (fromNode && fromNode !== toNode) fromNode.remove(); if (type !== 'none' && !fromNode) return anim(toNode, [{ opacity: 0 }, { opacity: 1 }], dur).then(() => {}); return Promise.resolve(); }
     const ease = 'cubic-bezier(.4,0,.2,1)';
@@ -43,6 +44,8 @@
     }
     return Promise.all(ps).then(() => { if (fromNode.parentNode) fromNode.remove(); toNode.style.transform = ''; toNode.style.transformOrigin = ''; container.style.perspective = ''; });
   };
+  FX.customTrans = {}; // type → (container, fromNode, toNode, tr) => Promise (morph.js, zoom.js)
+  FX.anim = (node, kf, dur, easing) => anim(node, kf, dur, easing);
   function anim(node, kf, dur, easing = 'ease') {
     return new Promise(res => { const a = node.animate(kf, { duration: dur, easing, fill: 'forwards' }); a.onfinish = () => { try { if (node.isConnected) a.commitStyles(); } catch { } a.cancel(); res(); }; a.oncancel = () => res(); FX._running.push(a); });
   }
@@ -117,13 +120,15 @@
       loop: kiosk || !!(opts.loop ?? $('#show-loop')?.checked), timings: !opts.rehearse && (kiosk || (opts.useTimings ?? $('#show-timings')?.checked !== false)),
       anims: !setup.noAnims && $('#show-anims')?.checked !== false, kiosk, rehearse: !!opts.rehearse, narrate: !!opts.narrate, presenter: !!(opts.presenter ?? (setup.presenter && !opts.windowed)),
       elapsed: 0, paused: false, rec: {}, visits: [], last: performance.now(), cover: null, gridOpen: false,
+      penColor: (() => { try { return localStorage.getItem('bts-show-pen') || '#E5243B'; } catch { return '#E5243B'; } })(), penWidth: 4, retStack: [],
     });
     await SL.ensureFonts(P());
     const root = document.createElement('div'); root.id = 'show'; root.tabIndex = 0;
     if (opts.windowed) root.classList.add('windowed'); if (show.presenter) root.classList.add('presenter'); if (kiosk) root.classList.add('kiosk');
     const viewport = `<div class="show-viewport"><div class="show-box"><div class="show-stage"></div><canvas class="show-ink"></canvas></div><div class="show-cover"></div></div>`;
     const tools = `<button data-a="prev" title="Previous (←)">${icon('chevron-left', 18)}</button><span class="show-count"></span><button data-a="next" title="Next (→ or Space)">${icon('chevron-right', 18)}</button>
-      <span class="show-sep"></span><button data-a="laser" title="Laser pointer (L)">${icon('crosshair', 17)}</button><button data-a="pen" title="Pen (P)">${icon('pen-line', 17)}</button><button data-a="hl" title="Highlighter (H)">${icon('highlighter', 17)}</button><button data-a="erase" title="Erase all ink (E)">${icon('eraser', 17)}</button>
+      <span class="show-sep"></span><button data-a="laser" title="Laser pointer (L)">${icon('crosshair', 17)}</button><button data-a="pen" title="Pen (P)">${icon('pen-line', 17)}</button><button data-a="hl" title="Highlighter (H)">${icon('highlighter', 17)}</button><button data-a="inkcolor" class="show-inkc" title="Ink colour and thickness"><i style="background:${show.penColor}"></i></button><button data-a="eraser" title="Eraser: click or drag over ink to erase it (R)">${icon('eraser', 17)}</button><button data-a="erase" title="Erase all ink on this slide (E)">${icon('brush-cleaning', 17)}</button>
+      <span class="show-sep"></span><button data-a="subs" title="Live subtitles (J)">${icon('captions', 17)}</button>
       <span class="show-sep"></span><button data-a="grid" title="See all slides (G)">${icon('layout-grid', 17)}</button><button data-a="black" title="Black screen (B)">${icon('square', 17)}</button><button data-a="white" title="White screen (W)">${icon('square-dashed', 17)}</button>`;
     if (show.presenter) {
       root.innerHTML = `<div class="pv-top"><div class="pv-timer" title="Time since the show started"><b class="pv-elapsed">00:00</b><button data-a="pause" title="Pause the timer">${icon('pause', 16)}</button><button data-a="reset" title="Restart the timer">${icon('rotate-ccw', 16)}</button></div><span class="pv-clock" title="Current time"></span><span class="pv-count"></span><span class="pv-flex"></span><button class="pv-btn" data-a="audience" title="Show only the slide (audience view). Press S to come back to presenter view.">${icon('monitor', 16)} Audience view</button><button class="pv-btn end" data-a="end" title="End slide show (Esc)">${icon('x', 16)} End show</button></div>
@@ -163,7 +168,9 @@
     if (!show.on) return;
     FX.finishAll(); clearTimeout(show.autoT); clearInterval(show.clock); clearTimeout(show.idleT);
     removeEventListener('resize', show.onResize);
+    const ink = show.strokes; show.strokes = {};
     show.root.remove(); show.on = false;
+    if (FX.onShowEnd) setTimeout(() => FX.onShowEnd(ink, show), 60);
     if (!show.windowed && BTS.desktop) bts.fullscreen(false);
     if (show.idx != null && show.idx < P().slides.length && !show.ended) E.goto(show.idx);
     $('#stage')?.focus();
@@ -223,7 +230,7 @@
     if (built) show.step = show.steps.length;
     const old = stage.querySelector('.show-slide, .show-end');
     show.busy = true;
-    FX.transition(stage, old, node, opts.transition === false ? { type: 'none' } : slide.transition).then(() => {
+    FX.transition(stage, old, node, opts.transition === false ? { type: 'none' } : (opts.tr || slide.transition)).then(() => {
       show.busy = false;
       stage.querySelectorAll('.show-slide, .show-end').forEach(n => { if (n !== node) n.remove(); });
       if (!built && show.steps[0] && show.steps[0].auto) advance();
@@ -251,6 +258,7 @@
     if (show.busy) { FX.finishAll(); return; }
     if (show.ended) return FX.end();
     if (show.step < show.steps.length) return advance();
+    if (FX.beforeNext && FX.beforeNext(show)) return;
     const p = pos(); let nx;
     if (p >= 0) nx = show.order[p + 1]; else nx = show.order.find(v => v > show.idx);
     if (nx == null) { if (show.loop) return goSlide(show.order[0]); return endScreen(); }
@@ -265,6 +273,9 @@
     goSlide(pv, { transition: false, built: true });
   };
   FX.goto = (i) => { if (show.on) goSlide(i, { transition: false }); };
+  FX.jump = (i, opts = {}) => { if (show.on) goSlide(i, opts); };
+  FX.redrawInk = () => redrawInk();
+  FX.counter = () => counter();
   function endScreen() {
     show.ended = true; clearTimeout(show.autoT);
     if (FX.onShowSlide) FX.onShowSlide(-1, show);
@@ -299,10 +310,12 @@
       case 'l': case 'L': setPen(show.pen === 'laser' ? null : 'laser'); break;
       case 'h': case 'H': setPen(show.pen === 'hl' ? null : 'hl'); break;
       case 'e': case 'E': show.strokes[show.idx] = []; redrawInk(); break;
+      case 'j': case 'J': if (FX.onBarAction) FX.onBarAction('subs', null, show); break;
       case 'g': case 'G': case '-': openGrid(); break;
       case 'a': case 'A': show.root.classList.toggle('cursor-hidden'); break;
+      case 'r': case 'R': setPen(show.pen === 'eraser' ? null : 'eraser'); break;
       case 'F5': break;
-      default: return;
+      default: if (FX.onShowKey && FX.onShowKey(e, show)) break; return;
     }
     e.preventDefault(); e.stopPropagation();
   }
@@ -312,7 +325,8 @@
     BTS.menu({ x: e.clientX, y: e.clientY }, [
       { label: 'Next', icon: 'chevron-right', action: () => FX.next() }, { label: 'Previous', icon: 'chevron-left', action: () => FX.prev() },
       { label: 'See all slides', icon: 'layout-grid', action: () => openGrid() }, { sep: 1 },
-      { label: 'Laser pointer', checked: show.pen === 'laser', action: () => setPen(show.pen === 'laser' ? null : 'laser') }, { label: 'Pen', checked: show.pen === 'pen', action: () => setPen(show.pen === 'pen' ? null : 'pen') }, { label: 'Highlighter', checked: show.pen === 'hl', action: () => setPen(show.pen === 'hl' ? null : 'hl') }, { label: 'Erase all ink on slide', icon: 'eraser', action: () => { show.strokes[show.idx] = []; redrawInk(); } }, { sep: 1 },
+      { label: 'Laser pointer', checked: show.pen === 'laser', action: () => setPen(show.pen === 'laser' ? null : 'laser') }, { label: 'Pen', checked: show.pen === 'pen', action: () => setPen(show.pen === 'pen' ? null : 'pen') }, { label: 'Highlighter', checked: show.pen === 'hl', action: () => setPen(show.pen === 'hl' ? null : 'hl') }, { label: 'Eraser', checked: show.pen === 'eraser', action: () => setPen(show.pen === 'eraser' ? null : 'eraser') }, { label: 'Ink colour…', icon: 'palette', action: () => inkMenu({ x: e.clientX, y: e.clientY }) }, { label: 'Erase all ink on slide', icon: 'eraser', action: () => { show.strokes[show.idx] = []; redrawInk(); } }, { sep: 1 },
+      { label: 'Live subtitles', checked: !!show.subs, icon: 'captions', action: () => FX.onBarAction && FX.onBarAction('subs', null, show) }, { sep: 1 },
       { label: 'Black screen', icon: 'square', action: () => setCover('black') }, { label: 'White screen', icon: 'square', action: () => setCover('white') }, { sep: 1 },
       { label: show.paused ? 'Resume timer' : 'Pause timer', icon: show.paused ? 'play' : 'pause', action: () => { show.paused = !show.paused; tick(); } }, { sep: 1 },
       { label: 'End show', icon: 'x', action: () => FX.end() },
@@ -323,7 +337,9 @@
     const b = e.target.closest('[data-a]'); if (!b) return; e.stopPropagation();
     const a = b.dataset.a;
     if (a === 'prev') FX.prev(); if (a === 'next') FX.next(); if (a === 'end') FX.end();
-    if (a === 'laser' || a === 'pen' || a === 'hl') setPen(show.pen === a ? null : a);
+    if (a === 'laser' || a === 'pen' || a === 'hl' || a === 'eraser') setPen(show.pen === a ? null : a);
+    if (a === 'inkcolor') { inkMenu(b); return; }
+    if (FX.onBarAction && FX.onBarAction(a, b, show)) { show.root.focus(); return; }
     if (a === 'erase') { show.strokes[show.idx] = []; redrawInk(); }
     if (a === 'black') setCover(show.cover === 'black' ? null : 'black'); if (a === 'white') setCover(show.cover === 'white' ? null : 'white'); if (a === 'grid') openGrid();
     if (a === 'pause') { show.paused = !show.paused; b.innerHTML = icon(show.paused ? 'play' : 'pause', 16); b.title = show.paused ? 'Resume' : 'Pause'; tick(); }
@@ -335,9 +351,20 @@
   }
   function setCover(c) { show.cover = c; const cv = show.root.querySelector('.show-cover'); cv.className = 'show-cover' + (c ? ' on ' + c : ''); show.root.querySelectorAll('[data-a="black"],[data-a="white"]').forEach(b => b.classList.toggle('on', b.dataset.a === c)); }
   function setPen(p) {
-    show.pen = p; show.root.classList.toggle('pen-mode', p === 'pen' || p === 'hl'); show.root.classList.toggle('laser-mode', p === 'laser');
-    show.root.querySelectorAll('.show-bar [data-a]').forEach(b => { if (['pen', 'hl', 'laser'].includes(b.dataset.a)) b.classList.toggle('on', b.dataset.a === p); });
+    show.pen = p; show.root.classList.toggle('pen-mode', p === 'pen' || p === 'hl'); show.root.classList.toggle('laser-mode', p === 'laser'); show.root.classList.toggle('eraser-mode', p === 'eraser');
+    show.root.querySelectorAll('.show-bar [data-a]').forEach(b => { if (['pen', 'hl', 'laser', 'eraser'].includes(b.dataset.a)) b.classList.toggle('on', b.dataset.a === p); });
     if (p !== 'laser') show.root.querySelector('.show-laser').style.display = 'none';
+  }
+  function inkMenu(anchor) {
+    const COLS = [['#E5243B', 'Red'], ['#1F2430', 'Black'], ['#FFFFFF', 'White'], ['#2B6CE4', 'Blue'], ['#16A34A', 'Green'], ['#F5B400', 'Yellow'], ['#D9661A', 'Orange'], ['#9333EA', 'Purple']];
+    const pick = (c) => { show.penColor = c; try { localStorage.setItem('bts-show-pen', c); } catch { } const i = show.root.querySelector('.show-inkc i'); if (i) i.style.background = c; if (show.pen !== 'pen' && show.pen !== 'hl') setPen('pen'); show.root.focus(); };
+    BTS.menu(anchor, [{ head: 'Ink colour' }, ...COLS.map(([c, n]) => ({ label: n, checked: show.penColor === c, html: `<i class="ink-dot" style="background:${c}"></i><span>${n}</span>`, action: () => pick(c) })), { sep: 1 }, { head: 'Thickness' },
+      ...[[2, 'Thin'], [4, 'Medium'], [8, 'Thick']].map(([w, n]) => ({ label: n, checked: show.penWidth === w, action: () => { show.penWidth = w; if (show.pen !== 'pen') setPen('pen'); show.root.focus(); } }))]);
+  }
+  function eraseAt(p) {
+    const list = show.strokes[show.idx] || []; const r = 10 / Math.max(.2, show.k || 1) + 6;
+    const keep = list.filter(s => !s.pts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < r + (s.kind === 'hl' ? 11 : (s.w || 4) / 2)));
+    if (keep.length !== list.length) { show.strokes[show.idx] = keep; redrawInk(); }
   }
   function toSlidePt(e) { const r = show.root.querySelector('.show-box').getBoundingClientRect(); return { x: (e.clientX - r.left) / show.k, y: (e.clientY - r.top) / show.k }; }
   function onPointerDown(e) {
@@ -347,13 +374,20 @@
     if (show.presenter && !show.root.classList.contains('audience-only') && !e.target.closest('.show-viewport')) return;
     if (show.cover) { setCover(null); return; }
     if (e.button === 2) return;
+    if (show.pen === 'eraser') {
+      eraseAt(toSlidePt(e));
+      const mv = (e2) => eraseAt(toSlidePt(e2));
+      const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
+      addEventListener('pointermove', mv); addEventListener('pointerup', up); return;
+    }
     if (show.pen === 'pen' || show.pen === 'hl') {
-      const stroke = { kind: show.pen, pts: [toSlidePt(e)] }; (show.strokes[show.idx] = show.strokes[show.idx] || []).push(stroke);
+      const stroke = { kind: show.pen, pts: [toSlidePt(e)], color: show.pen === 'hl' ? (show.penColor === '#E5243B' || show.penColor === '#FFFFFF' || show.penColor === '#1F2430' ? '#FFE600' : show.penColor) : show.penColor, w: show.pen === 'hl' ? 22 : show.penWidth }; (show.strokes[show.idx] = show.strokes[show.idx] || []).push(stroke);
       const mv = (e2) => { stroke.pts.push(toSlidePt(e2)); redrawInk(); };
       const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
       addEventListener('pointermove', mv); addEventListener('pointerup', up); return;
     }
     if (show.pen === 'laser') return;
+    if (e.button === 0 && FX.onShowClick && FX.onShowClick(e, show)) return;
     if (e.button === 0) FX.next();
   }
   function onPointerMove(e) {
@@ -366,9 +400,11 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.setTransform(k, 0, 0, k, 0, 0);
     for (const s of show.strokes[show.idx] || []) {
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      ctx.strokeStyle = s.kind === 'hl' ? 'rgba(255,230,0,.45)' : '#E5243B'; ctx.lineWidth = s.kind === 'hl' ? 22 : 4;
-      ctx.beginPath(); s.pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke();
+      ctx.globalAlpha = s.kind === 'hl' ? .45 : 1;
+      ctx.strokeStyle = s.color || (s.kind === 'hl' ? '#FFE600' : '#E5243B'); ctx.lineWidth = s.w || (s.kind === 'hl' ? 22 : 4);
+      ctx.beginPath(); s.pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); if (s.pts.length === 1) ctx.lineTo(s.pts[0].x + .1, s.pts[0].y); ctx.stroke();
     }
+    ctx.globalAlpha = 1;
   }
   function openGrid() {
     if (show.gridOpen) return; show.gridOpen = true;

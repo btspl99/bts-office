@@ -138,6 +138,9 @@
       else if (el.type === 'chart') url = await PPTXExport.svgToPNG(SL.chartSVG(el.chart, el.w, el.h, pres).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '), el.w, el.h, 3), alt = alt || 'Chart' + (el.chart && el.chart.title ? ': ' + el.chart.title : '');
       else if (el.type === 'equation' && SL.equationPNG) url = await SL.equationPNG(el, pres, 4), alt = 'Equation: ' + (el.eq || '');
       else if (el.type === 'table') return tableXML(el, nm, lay);
+      else if (el.type === 'ink' && window.SLInk) url = await PPTXExport.svgToPNG(SLInk.svg(el.strokes || [], el.iw || el.w, el.ih || el.h).replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${el.w}" height="${el.h}" `).replace(/ width="100%" height="100%"/, ''), el.w, el.h, 3), alt = alt || 'Ink';
+      else if (el.type === 'video' && el.poster) url = SL.assetURL(el.poster), alt = alt || 'Video (plays in BTS Slides and PowerPoint; OpenDocument gets its first frame)';
+      else if (el.type === 'zoom' && SLX.renderPNGs) { const i = pres.slides.findIndex(s => s.id === el.target); const png = i >= 0 ? await SLX.renderPNGs([i], 960).catch(() => null) : null; if (png) url = await BTS.bytesToDataURL(png[0], 'image/png'); alt = alt || 'Zoom to slide ' + (i + 1); }
       if (!url) return '';
       const op = el.opacity ?? 1;
       const gs = sty('graphic', 'gr', `<style:graphic-properties draw:stroke="none" draw:fill="none"${op < 1 ? ` draw:image-opacity="${Math.round(op * 100)}%"` : ''}${shadowProps(el)}${el.flipH || el.flipV ? ` style:mirror="${[el.flipH && 'horizontal', el.flipV && 'vertical'].filter(Boolean).join(' ')}"` : ''}/>`);

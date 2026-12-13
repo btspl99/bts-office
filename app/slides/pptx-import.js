@@ -18,7 +18,7 @@
   const attr = (n, a) => n ? n.getAttribute(a) : null;
   const rid = (n, a = 'r:embed') => n ? (n.getAttribute(a) || n.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', a.split(':')[1])) : null;
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', svg: 'image/svg+xml', webp: 'image/webp', tif: 'image/tiff', tiff: 'image/tiff', emf: 'image/emf', wmf: 'image/wmf' };
+  const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', svg: 'image/svg+xml', webp: 'image/webp', tif: 'image/tiff', tiff: 'image/tiff', emf: 'image/emf', wmf: 'image/wmf', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', m4a: 'audio/mp4', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', weba: 'audio/webm' };
 
   /* ---------- zip & xml helpers ---------- */
   function ctx(zip) {
@@ -301,6 +301,7 @@
       const cs = desc(shp, 'custShow'); if (cs && out.customShows) { const m = out.customShows.find(c => c._pid === attr(cs, 'id')); if (m) st.custom = m.id; }
       if (st.loop || st.kiosk || st.range || st.custom || st.type !== 'speaker' || !st.useTimings || st.noAnims) out.showSetup = st;
     }
+    if (window.SLLinks) { const showIds = {}; (out.customShows || []).forEach(c => { showIds[c._pid] = c.id; }); try { SLLinks.resolveImported(out, slidePaths, showIds); } catch (err) { console.warn('links', err); } }
     (out.customShows || []).forEach(c => delete c._pid);
     // document properties
     out.props = await readProps(C);
@@ -341,6 +342,7 @@
       const parsed = out.slides[i]; const s = m.s; const byName = {};
       [...parsed.elements, ...(parsed.layer || [])].forEach(e => { if (e._oname) byName[e._oname] = e; });
       const fixImages = (list) => list.filter(el => {
+        if (el.type === 'video' || el.type === 'audio') { const p = el._n && byName[el._n]; delete el._n; if (!p || !p.src || p.type !== el.type) return false; el.src = p.src; if (p.poster) el.poster = p.poster; return true; }
         if (el.type !== 'image') return true;
         if (!el._n) { delete el._n; return !!el.ph; }
         const p = byName[el._n]; delete el._n;
@@ -458,7 +460,7 @@
     if (!tr) return null;
     const eff = kids(tr).find(k => ln(k) !== 'extLst' && ln(k) !== 'sndAc');
     const name = eff ? ln(eff) : 'cut';
-    const MAP = { fade: 'fade', push: 'push', wipe: 'wipe', split: 'split', cover: 'cover', pull: 'reveal', zoom: 'zoom', flip: 'flip', prism: 'cube', cube: 'cube', dissolve: 'fade', cut: 'none', randomBar: 'wipe', blinds: 'wipe', checker: 'fade', circle: 'zoom', diamond: 'zoom', plus: 'zoom', wedge: 'wipe', wheel: 'wipe', newsflash: 'zoom', strips: 'wipe', comb: 'split', ripple: 'zoom', vortex: 'zoom', shred: 'fade', switch: 'flip', gallery: 'push', conveyor: 'push', pan: 'push', ferris: 'push', flythrough: 'zoom', warp: 'zoom', glitter: 'fade', honeycomb: 'fade', flash: 'fade', doors: 'split', window: 'split', reveal: 'reveal', morph: 'fade', curtains: 'split', wind: 'push', prestige: 'fade', fracture: 'fade', crush: 'fade', peelOff: 'reveal', pageCurlDouble: 'reveal', pageCurlSingle: 'reveal', airplane: 'fade', origami: 'flip', vortexs: 'zoom' };
+    const MAP = { fade: 'fade', push: 'push', wipe: 'wipe', split: 'split', cover: 'cover', pull: 'reveal', zoom: 'zoom', flip: 'flip', prism: 'cube', cube: 'cube', dissolve: 'fade', cut: 'none', randomBar: 'wipe', blinds: 'wipe', checker: 'fade', circle: 'zoom', diamond: 'zoom', plus: 'zoom', wedge: 'wipe', wheel: 'wipe', newsflash: 'zoom', strips: 'wipe', comb: 'split', ripple: 'zoom', vortex: 'zoom', shred: 'fade', switch: 'flip', gallery: 'push', conveyor: 'push', pan: 'push', ferris: 'push', flythrough: 'zoom', warp: 'zoom', glitter: 'fade', honeycomb: 'fade', flash: 'fade', doors: 'split', window: 'split', reveal: 'reveal', morph: 'morph', curtains: 'split', wind: 'push', prestige: 'fade', fracture: 'fade', crush: 'fade', peelOff: 'reveal', pageCurlDouble: 'reveal', pageCurlSingle: 'reveal', airplane: 'fade', origami: 'flip', vortexs: 'zoom' };
     const type = MAP[name] || 'fade';
     const dirA = eff && attr(eff, 'dir');
     const DIR = { l: 'right', r: 'left', u: 'down', d: 'up' }; // pptx dir = direction it comes FROM
@@ -500,10 +502,10 @@
     for (const n of kids(tree)) {
       const name = ln(n);
       try {
-        if (name === 'sp') { if (layerMode && phInfo(n)) continue; const el = await shapeEl(n, env, grp); if (el) out.push(objMeta(n, el)); }
-        else if (name === 'pic') { if (layerMode && phInfo(n)) continue; const el = await picEl(n, env, grp); if (el) out.push(objMeta(n, el)); }
-        else if (name === 'cxnSp') { const el = await shapeEl(n, env, grp, true); if (el) out.push(objMeta(n, el)); }
-        else if (name === 'graphicFrame') { if (layerMode && phInfo(n)) continue; const el = await frameEl(n, env, grp); if (el) out.push(objMeta(n, el)); }
+        if (name === 'sp') { if (layerMode && phInfo(n)) continue; const el = await shapeEl(n, env, grp); if (el) out.push(objMeta(n, el, env)); }
+        else if (name === 'pic') { if (layerMode && phInfo(n)) continue; const el = await picEl(n, env, grp); if (el) out.push(objMeta(n, el, env)); }
+        else if (name === 'cxnSp') { const el = await shapeEl(n, env, grp, true); if (el) out.push(objMeta(n, el, env)); }
+        else if (name === 'graphicFrame') { if (layerMode && phInfo(n)) continue; const el = await frameEl(n, env, grp); if (el) out.push(objMeta(n, el, env)); }
         else if (name === 'grpSp') {
           const gx = kid(kid(n, 'grpSpPr'), 'xfrm'); const sub = []; const gid = SL.uid('g');
           let g2 = grp;
@@ -527,8 +529,9 @@
     }
   }
   // raw object name (BTS round trip), alt text and the Office "decorative" flag for any object
-  function objMeta(node, el) {
+  function objMeta(node, el, env) {
     const nv = desc(node, 'cNvPr'); if (!nv) return el;
+    const hl = kid(nv, 'hlinkClick'); if (hl && env && env.level === 'slide' && window.SLLinks && !el.link) { const k = SLLinks.importNode(hl, env.rels); if (k) el.link = k; }
     const n = attr(nv, 'name'); if (n) el._oname = n;
     const d = attr(nv, 'descr'); if (d && !el.alt) el.alt = d;
     if (descAll(nv, 'decorative').some(x => attr(x, 'val') === '1')) { el.decorative = true; delete el.alt; }
@@ -557,6 +560,7 @@
     const prst = desc(spPr, 'prstGeom'); const cust = desc(spPr, 'custGeom');
     let kind = prst ? attr(prst, 'prst') : cust ? 'custom' : (lay && desc(kid(lay, 'spPr'), 'prstGeom') ? attr(desc(kid(lay, 'spPr'), 'prstGeom'), 'prst') : 'rect');
     const KIND = { rect: 'rect', roundRect: 'roundRect', ellipse: 'ellipse', triangle: 'triangle', rtTriangle: 'rtTriangle', diamond: 'diamond', parallelogram: 'parallelogram', trapezoid: 'trapezoid', pentagon: 'pentagon', hexagon: 'hexagon', octagon: 'octagon', star4: 'star4', star5: 'star5', star6: 'star6', star7: 'star6', star8: 'star6', plus: 'plus', mathPlus: 'plus', donut: 'donut', heart: 'heart', cloud: 'cloud', can: 'can', rightArrow: 'rightArrow', leftArrow: 'leftArrow', upArrow: 'upArrow', downArrow: 'downArrow', leftRightArrow: 'leftRightArrow', chevron: 'chevron', homePlate: 'homePlate', wedgeRectCallout: 'wedgeRectCallout', wedgeRoundRectCallout: 'wedgeRoundRectCallout', wedgeEllipseCallout: 'wedgeEllipseCallout', line: 'line', straightConnector1: 'line', bentConnector2: 'line', bentConnector3: 'line', curvedConnector3: 'line', flowChartProcess: 'rect', flowChartAlternateProcess: 'roundRect', flowChartDecision: 'diamond', flowChartTerminator: 'roundRect', flowChartConnector: 'ellipse', snip1Rect: 'rect', snip2SameRect: 'rect', round1Rect: 'roundRect', round2SameRect: 'roundRect', frame: 'rect', flowChartInputOutput: 'parallelogram', ellipseRibbon: 'rect', notchedRightArrow: 'rightArrow', stripedRightArrow: 'rightArrow', cube: 'rect', bevel: 'rect', plaque: 'roundRect', teardrop: 'ellipse', pie: 'ellipse', chord: 'ellipse', blockArc: 'donut', sun: 'star6', moon: 'ellipse', smileyFace: 'ellipse', lightningBolt: 'star4', irregularSeal1: 'star6', irregularSeal2: 'star6', flowChartManualInput: 'trapezoid', flowChartDocument: 'rect', flowChartPredefinedProcess: 'rect', flowChartPreparation: 'hexagon', borderCallout1: 'rect', cloudCallout: 'cloud' };
+    ['ForwardNext', 'BackPrevious', 'Beginning', 'End', 'Home', 'Return', 'Information', 'Blank'].forEach(k => { KIND['actionButton' + k] = 'actionButton' + k; }); KIND.actionButtonHelp = KIND.actionButtonDocument = KIND.actionButtonSound = KIND.actionButtonMovie = 'actionButtonBlank';
     let path = null;
     if (kind === 'custom') { path = custPath(cust); if (!path) kind = 'rect'; }
     else kind = KIND[kind] || 'rect';
@@ -716,7 +720,7 @@
         if (r.rp.i && !el.italic) t = `<i>${t}</i>`; else if (!r.rp.i && el.italic) t = `<span style="font-style:normal">${t}</span>`;
         if (r.rp.u) t = `<u>${t}</u>`; if (r.rp.strike) t = `<s>${t}</s>`;
         if (r.rp.baseline > 0) t = `<sup>${t}</sup>`; else if (r.rp.baseline < 0) t = `<sub>${t}</sub>`;
-        if (r.rp.link) { const id = rid(r.rp.link, 'r:id'); const rel = id && env.rels[id]; if (rel && rel.external) t = `<a href="${esc(rel.target)}">${t}</a>`; }
+        if (r.rp.link) { const k = window.SLLinks ? SLLinks.importNode(r.rp.link, env.rels) : null; if (k) t = `<a href="${esc(SLLinks.hrefFor(k))}">${t}</a>`; }
         inner += t;
       }
       if (!inner) inner = '<br>';
@@ -746,6 +750,16 @@
     // prefer SVG (asvg:svgBlip extension) when present
     const svgB = blip && descAll(blip, 'svgBlip')[0]; if (svgB) { const r2 = env.rels[rid(svgB)]; const u2 = r2 && await env.C.dataURL(r2.target); if (u2) url = u2; }
     if (!url) return null;
+    // embedded video / audio (p14:media r:embed, or a:videoFile / a:audioFile r:link to a file inside the package)
+    const vf = desc(pic, 'videoFile'), af = desc(pic, 'audioFile'), md = descAll(pic, 'media').find(m => rid(m, 'r:embed'));
+    if ((vf || af) && env.level === 'slide') {
+      const mr = (md && env.rels[rid(md, 'r:embed')]) || ((vf || af) && env.rels[rid(vf || af, 'r:link')]);
+      const murl = mr && !mr.external && await env.C.dataURL(mr.target);
+      if (murl && !/^data:application\/octet/.test(murl)) {
+        const nm0 = desc(pic, 'cNvPr');
+        return SL.newElement(vf ? 'video' : 'audio', { x: xf.x, y: xf.y, w: xf.w, h: xf.h, rot: Math.round(xf.rot || 0), src: SL.addAsset(murl), poster: vf ? SL.addAsset(url) : null, name: (nm0 && attr(nm0, 'name')) || (vf ? 'Video' : 'Audio') });
+      }
+    }
     const el = SL.newElement('image', Object.assign({ x: xf.x, y: xf.y, w: xf.w, h: xf.h, rot: Math.round(((xf.rot || 0) % 360 + 360) % 360), src: SL.addAsset(url) }, crop(bf)));
     if (xf.flipH) el.flipH = true; if (xf.flipV) el.flipV = true;
     const nm = desc(pic, 'cNvPr'); if (nm) { if (attr(nm, 'descr')) el.alt = attr(nm, 'descr'); if (attr(nm, 'name') && !/^Picture \d+$|^Image \d+$/.test(attr(nm, 'name'))) el.name = attr(nm, 'name'); }

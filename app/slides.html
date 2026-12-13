@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' data: blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' data: blob:; media-src 'self' data: blob:">
 <title>BTS Slides</title>
 <link rel="stylesheet" href="common/base.css">
 <link rel="stylesheet" href="common/fonts.css">
@@ -34,6 +34,14 @@
 <script src="slides/export-extra.js" defer></script>
 <script src="slides/insert-extra.js" defer></script>
 <script src="slides/media.js" defer></script>
+<script src="slides/morph.js" defer></script>
+<script src="slides/links.js" defer></script>
+<script src="slides/ink.js" defer></script>
+<script src="slides/zoom.js" defer></script>
+<script src="slides/record.js" defer></script>
+<script src="slides/subtitles.js" defer></script>
+<script src="slides/designer.js" defer></script>
+<script src="slides/gif.js" defer></script>
 <script src="slides/odp-export.js" defer></script>
 <script src="slides/autosave.js" defer></script>
 <script src="slides/app.js" defer></script>
@@ -43,6 +51,7 @@
   <button class="file-tab">File</button>
   <button data-tab="home">Home</button>
   <button data-tab="insert">Insert</button>
+  <button data-tab="draw">Draw</button>
   <button data-tab="design">Design</button>
   <button data-tab="transitions">Transitions</button>
   <button data-tab="animations">Animations</button>
@@ -176,8 +185,43 @@
       <button class="rb lg" data-cmd="insert-symbol" data-icon="omega" title="Insert a symbol"><span>Symbol</span></button>
     </div><div class="rgroup-label">Symbols</div></div>
     <div class="rgroup"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="zoom-menu" data-icon="zoom-in" title="Zoom: Summary Zoom (an agenda slide of sections), Section Zoom or Slide Zoom. In the slide show a click zooms into the slide and comes back."><span>Zoom</span></button>
+      <div class="rcol">
+        <button class="rb md" data-cmd="insert-link" data-icon="link" id="b-link" title="Link (Ctrl+K): link the selected object or text to a slide, web page or custom show">Link</button>
+        <button class="rb md" data-cmd="insert-action" data-icon="mouse-pointer-click" title="Action: what happens when the selected object is clicked in the slide show">Action</button>
+        <button class="rb md" data-cmd="action-buttons" data-icon="square-play" title="Action buttons: Next, Back, Beginning, End, Home, Return buttons for the slide show">Action Buttons</button>
+      </div>
+    </div><div class="rgroup-label">Links</div></div>
+    <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg" data-cmd="new-comment" data-icon="message-square-plus" title="Add a comment to this slide"><span>Comment</span></button>
     </div><div class="rgroup-label">Comments</div></div>
+    <div class="rgroup"><div class="rgroup-body">
+      <div class="rcol">
+        <button class="rb md" data-cmd="video-menu" data-icon="film" title="Video: from this PC, recorded with your camera, or a screen recording">Video</button>
+        <button class="rb md" data-cmd="audio-menu" data-icon="volume-2" title="Audio: from this PC or recorded with your microphone">Audio</button>
+        <button class="rb md" data-cmd="record-screen" data-icon="screen-share" title="Screen recording: record a screen or window (with your microphone) and put the video on this slide">Screen Recording</button>
+      </div>
+    </div><div class="rgroup-label">Media</div></div>
+  </section>
+
+  <!-- ================= DRAW ================= -->
+  <section class="ribbon-panel" data-panel="draw">
+    <div class="rgroup"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="ink-select" data-icon="mouse-pointer-2" id="b-ink-select" title="Select: stop drawing and select objects (Esc)"><span>Select</span></button>
+      <button class="rb lg" data-cmd="ink-lasso" data-icon="lasso-select" id="b-ink-lasso" title="Lasso select: draw around objects to select them"><span>Lasso Select</span></button>
+      <button class="rb lg" data-cmd="ink-eraser" data-icon="eraser" id="b-ink-eraser" title="Eraser: click or drag over ink strokes to erase them"><span>Eraser</span></button>
+    </div><div class="rgroup-label">Tools</div></div>
+    <div class="rgroup"><div class="rgroup-body">
+      <div class="ink-pens" id="ink-pens"></div>
+      <button class="rb lg" data-cmd="ink-pen-options" data-icon="palette" title="Colour and thickness of the selected pen"><span>Pen Colour</span></button>
+    </div><div class="rgroup-label">Pens</div></div>
+    <div class="rgroup"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="ink-ruler" data-icon="ruler" id="b-ink-ruler" title="Ruler: draw straight lines along its edge. Drag to move it, scroll over it to rotate."><span>Ruler</span></button>
+    </div><div class="rgroup-label">Stencils</div></div>
+    <div class="rgroup"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="ink-to-shape" data-icon="shapes" title="Ink to Shape: turn hand-drawn lines, rectangles, circles, triangles and diamonds into shapes"><span>Ink to Shape</span></button>
+      <button class="rb lg" data-cmd="ink-replay" data-icon="circle-play" title="Ink replay: watch the ink on this slide being drawn again"><span>Ink Replay</span></button>
+    </div><div class="rgroup-label">Convert</div></div>
   </section>
 
   <!-- ================= DESIGN ================= -->
@@ -199,6 +243,9 @@
       <button class="rb lg" data-cmd="format-bg" data-icon="paint-roller" title="Format background"><span>Format Background</span></button>
       <button class="rb lg" data-cmd="view-master" data-icon="layout-dashboard" title="Slide master: edit the master background, text styles and layout placeholders"><span>Slide Master</span></button>
     </div><div class="rgroup-label">Customize</div></div>
+    <div class="rgroup"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="designer" data-icon="lightbulb" id="b-designer" title="Designer: design ideas for this slide, made from its title, points and pictures"><span>Designer</span></button>
+    </div><div class="rgroup-label">Designer</div></div>
   </section>
 
   <!-- ================= TRANSITIONS ================= -->
@@ -274,6 +321,17 @@
         <button class="rb md" data-cmd="clear-timings" data-icon="timer-off" title="Clear the recorded timings from all slides">Clear Timings</button>
       </div>
     </div><div class="rgroup-label">Set Up</div></div>
+    <div class="rgroup"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="subs-start" data-icon="captions" title="Present with live subtitles: what you say is shown as captions (offline, English or Hindi). Press J in the show to turn them on or off."><span>Subtitles</span></button>
+      <div class="rcol">
+        <label class="rlabel" title="Language you speak">Language <select class="rsel" id="subs-lang" data-cmd="subs-lang"><option value="en-in">English (India)</option><option value="hi">हिंदी</option></select></label>
+        <label class="rlabel" title="Where the subtitles appear">Position <select class="rsel" id="subs-pos" data-cmd="subs-pos"><option value="bottom">Bottom</option><option value="top">Top</option></select></label>
+        <label class="rlabel" title="Size of the subtitle text">Size <select class="rsel" id="subs-size" data-cmd="subs-size"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select></label>
+      </div>
+      <div class="rcol">
+        <label class="rlabel check-row" title="Turn on subtitles whenever a slide show starts"><input type="checkbox" id="subs-auto" data-cmd="subs-auto"> Always use subtitles</label>
+      </div>
+    </div><div class="rgroup-label">Captions &amp; Subtitles</div></div>
   </section>
 
   <!-- ================= REVIEW ================= -->
@@ -338,10 +396,12 @@
     <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg" data-cmd="export-png-current" data-icon="image-down" title="Save the current slide as a PNG picture"><span>Slide as Picture</span></button>
       <button class="rb lg" data-cmd="export-png-all" data-icon="images" title="Save all slides as PNG pictures in one .zip file"><span>All Slides as Pictures</span></button>
+      <button class="rb lg" data-cmd="export-png-selected" data-icon="gallery-horizontal-end" title="Save the slides selected in the slide list as PNG pictures (one picture, or a .zip)"><span>Selected Slides</span></button>
     </div><div class="rgroup-label">Pictures</div></div>
     <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg" data-cmd="export-video" data-icon="clapperboard" title="Export the slide show as a video (MP4): 720p or 1080p, with transitions, timings and narration"><span>Video</span></button>
-    </div><div class="rgroup-label">Video</div></div>
+      <button class="rb lg" data-cmd="export-gif" data-icon="image-play" title="Export the slides as an animated GIF: choose the size, seconds per slide and transitions"><span>Animated GIF</span></button>
+    </div><div class="rgroup-label">Video &amp; GIF</div></div>
     <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg" data-cmd="saveas" data-icon="presentation" title="Save a copy as a PowerPoint presentation (.pptx)"><span>PowerPoint</span></button>
       <button class="rb lg" data-cmd="save-odp" data-icon="file-box" title="Save a copy as an OpenDocument presentation (.odp) for LibreOffice Impress"><span>OpenDocument</span></button>
@@ -452,6 +512,24 @@
       <button class="rb lg" data-cmd="equation-edit" data-icon="sigma" title="Edit the equation"><span>Edit Equation</span></button>
       <button class="rb lg" data-cmd="equation-color" data-icon="palette" title="Equation colour"><span>Colour</span></button>
     </div><div class="rgroup-label">Equation</div></div>
+    <div class="rgroup" data-for="zoom"><div class="rgroup-body">
+      <div class="rcol">
+        <label class="rlabel check-row" title="After the zoomed slide (or section), go back to this slide"><input type="checkbox" id="zoom-ret" data-cmd="zoom-ret"> Return to Zoom</label>
+        <label class="rlabel check-row" title="Thin border around the zoom"><input type="checkbox" id="zoom-border" data-cmd="zoom-border"> Zoom border</label>
+      </div>
+      <button class="rb lg" data-cmd="zoom-change" data-icon="replace" title="Choose a different slide for this zoom"><span>Change Image</span></button>
+    </div><div class="rgroup-label">Zoom Options</div></div>
+    <div class="rgroup" data-for="video audio"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="media-play" data-icon="play" title="Play the video or audio here"><span>Play</span></button>
+      <div class="rcol">
+        <label class="rlabel check-row" title="Start playing as soon as the slide appears in the show"><input type="checkbox" id="media-auto" data-cmd="media-auto"> Start automatically</label>
+        <label class="rlabel check-row" title="Play again and again until the slide changes"><input type="checkbox" id="media-loop" data-cmd="media-loop"> Loop until stopped</label>
+      </div>
+    </div><div class="rgroup-label">Playback</div></div>
+    <div class="rgroup" data-for="ink"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="ink-to-shape" data-icon="shapes" title="Turn the selected ink into shapes"><span>Ink to Shape</span></button>
+      <button class="rb lg" data-cmd="ink-recolor" data-icon="palette" title="Change the colour of the selected ink"><span>Ink Colour</span></button>
+    </div><div class="rgroup-label">Ink</div></div>
     <div class="rgroup" data-for="chart"><div class="rgroup-body">
       <button class="rb lg" data-cmd="chart-edit" data-icon="sheet" title="Edit chart data"><span>Edit Data</span></button>
       <button class="rb lg" data-cmd="chart-type" data-icon="chart-pie" title="Change chart type"><span>Chart Type</span></button>

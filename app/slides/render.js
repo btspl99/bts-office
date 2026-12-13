@@ -34,8 +34,10 @@
   const ell = (cx, cy, rx, ry) => `M${f2(cx - rx)} ${f2(cy)} A${f2(rx)} ${f2(ry)} 0 1 0 ${f2(cx + rx)} ${f2(cy)} A${f2(rx)} ${f2(ry)} 0 1 0 ${f2(cx - rx)} ${f2(cy)} Z`;
 
   // → { d, d2 (stroke-only extra), inset:[l,t,r,b] fractions for text, evenodd }
+  SL.extraGeom = SL.extraGeom || {}; // kind → (w, h, el) => geom (registered by links.js: action buttons)
   SL.geom = (kind, w, h, el = {}) => {
     const m = Math.min(w, h);
+    if (SL.extraGeom[kind]) return SL.extraGeom[kind](w, h, el);
     switch (kind) {
       case 'roundRect': return { d: rrect(0, 0, w, h, m * (el.adj ?? .1667)), inset: [.05, .05, .05, .05] };
       case 'ellipse': return { d: ell(w / 2, h / 2, w / 2, h / 2), inset: [.146, .146, .146, .146] };
@@ -146,7 +148,7 @@
     }
     const hit = g.line ? `<path d="${g.d}" stroke="transparent" stroke-width="14" fill="none" class="hit"/>` : '';
     // a zero-height/width viewBox disables rendering (horizontal/vertical lines) → size ≥1 and no viewBox (px coords)
-    return SL.uniqIds(`<svg class="geo" width="${f2(Math.max(1, w))}" height="${f2(Math.max(1, h))}" overflow="visible">${defs}<path d="${g.d}" fill="${fillAttr}" ${g.evenodd ? 'fill-rule="evenodd"' : ''} stroke="${g.line ? lineStroke : stroke}" stroke-width="${f2(g.line ? lsw : sw)}" ${dash} ${mid} stroke-linejoin="round"/>${g.d2 && stroke !== 'none' ? `<path d="${g.d2}" fill="none" stroke="${stroke}" stroke-width="${f2(sw)}"/>` : g.d2 ? `<path d="${g.d2}" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="1.2"/>` : ''}${hit}</svg>`);
+    return SL.uniqIds(`<svg class="geo" width="${f2(Math.max(1, w))}" height="${f2(Math.max(1, h))}" overflow="visible">${defs}<path d="${g.d}" fill="${fillAttr}" ${g.evenodd ? 'fill-rule="evenodd"' : ''} stroke="${g.line ? lineStroke : stroke}" stroke-width="${f2(g.line ? lsw : sw)}" ${dash} ${mid} stroke-linejoin="round"/>${g.d2 && stroke !== 'none' ? `<path d="${g.d2}" fill="none" stroke="${stroke}" stroke-width="${f2(sw)}"/>` : g.d2 ? `<path d="${g.d2}" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="1.2"/>` : ''}${g.glyph ? `<path d="${g.glyph}" fill="${g.glyphFill || 'rgba(0,0,0,.3)'}" stroke="none"/>` : ''}${hit}</svg>`);
   };
 
   /* ---------- background ---------- */
@@ -349,6 +351,7 @@
   };
 
   /* ---------- elements ---------- */
+  SL.renderers = SL.renderers || {}; // extra element types: type → (node, el, pres, opts) (ink, zoom, video, audio)
   SL.renderElement = (el, pres, opts = {}) => {
     const d = document.createElement('div');
     d.className = 'el el-' + el.type + (SL.isLine(el) ? ' el-line' : '');
@@ -396,7 +399,10 @@
       d.innerHTML = `<div class="icon-wrap" style="${flip}">${SL.iconSVG(el, pres)}</div>`;
     } else if (el.type === 'equation') {
       d.innerHTML = `<div class="eqx" style="font-size:${el.size || 28}pt;color:${SL.color(el.color || 'text', pres)}"><span>${SL.eqToHTML(el.eq || '')}</span></div>`;
+    } else if (SL.renderers[el.type]) {
+      SL.renderers[el.type](d, el, pres, opts);
     }
+    if (el.link) { d.classList.add('has-link'); if (el.link.tip) d.title = el.link.tip; }
     return d;
   };
   function fillFields(d, opts) {

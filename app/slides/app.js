@@ -112,6 +112,9 @@
         { label: 'Rename section', icon: 'pencil', disabled: !E.sectionOf(SL.cur), action: async () => { const s = E.sectionOf(SL.cur); const n = await BTS.prompt('Rename section', 'Section name', s.name); if (n) { s.name = n; SL.commit(); E.renderAll(); } } },
         { label: 'Remove section', icon: 'trash-2', disabled: !E.sectionOf(SL.cur), action: () => { const s = E.sectionOf(SL.cur); P().sections = P().sections.filter(x => x !== s); SL.commit(); E.renderAll(); } },
         { label: 'Remove all sections', icon: 'x', disabled: !(P().sections || []).length, action: () => { P().sections = []; SL.commit(); E.renderAll(); } },
+        { sep: 1 },
+        { label: 'Collapse all', icon: 'chevrons-down-up', disabled: !(P().sections || []).length, action: () => E.collapseAllSections(true) },
+        { label: 'Expand all', icon: 'chevrons-up-down', disabled: !(P().sections || []).length, action: () => E.collapseAllSections(false) },
       ]);
       /* ----- font ----- */
       case 'font-size': C.setFontSize(parseFloat(el.value)); return refocus();
@@ -385,6 +388,7 @@
       if (k === '}' || (k === ']' && e.shiftKey)) { e.preventDefault(); return E.zorder('front'); }
       if (k === '{' || (k === '[' && e.shiftKey)) { e.preventDefault(); return E.zorder('back'); }
       if (lk === 'f') { e.preventDefault(); return E.openPane('find'); }
+      if (lk === 'k') { e.preventDefault(); return onCommand('insert-link'); }
       if (lk === 'h') { e.preventDefault(); return E.openPane('find'); }
       if (editingText) return; // let the browser handle copy/paste/select-all inside text
       if (lk === 'a') { e.preventDefault(); if (railFocused()) { E.railSel = new Set(P().slides.map((_, i) => i)); E.renderRail(); if (E.view === 'sorter') E.renderSorter(); return; } return E.selectAll(); }

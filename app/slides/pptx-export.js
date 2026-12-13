@@ -180,7 +180,7 @@
     pptx.author = props.author || BTS.userName || 'BTS Slides'; pptx.company = props.company || ''; pptx.subject = props.subject || ''; pptx.title = props.title || BTS.title || 'Presentation';
     const tf = { title: SL.fontOf('title', pres), body: SL.fontOf('body', pres) };
     try { pptx.theme = { headFontFace: tf.title, bodyFontFace: tf.body }; } catch { }
-    const post = { trans: {}, grads: {}, bgGrads: {}, hidden: {}, descr: {}, names: [], comments: [], props, fonts: tf, pres, masterNames: {} };
+    const post = { trans: {}, grads: {}, bgGrads: {}, hidden: {}, descr: {}, names: [], comments: [], props, fonts: tf, pres, masterNames: {}, morph: window.SLMorph ? SLMorph.exportNames(pres) : {} };
     const masters = await defineMasters(pptx, pres);
     const decoCache = {};
     const secs = pres.sections || []; const usedSec = {};
@@ -226,14 +226,17 @@
     const g = { x: IN(el.x), y: IN(el.y), w: Math.max(.01, IN(el.w)), h: Math.max(.01, IN(el.h)) };
     if (el.rot) g.rotate = Math.round(el.rot);
     if (el.flipH) g.flipH = true; if (el.flipV) g.flipV = true;
-    const name = (el.ph === 'title' ? 'Title ' : el.ph === 'subtitle' ? 'Subtitle ' : el.ph === 'body' ? 'Text Placeholder ' : el.footer ? 'Footer ' : (el.name ? el.name.replace(/[^\w .-]/g, '').slice(0, 40) + ' ' : '')) + 'O' + (++objN);
+    const mn = post.morph && post.morph[si] && post.morph[si][el.id];
+    const name = mn ? mn : (el.ph === 'title' ? 'Title ' : el.ph === 'subtitle' ? 'Subtitle ' : el.ph === 'body' ? 'Text Placeholder ' : el.footer ? 'Footer ' : (el.name ? el.name.replace(/[^\w .-]/g, '').slice(0, 40) + ' ' : '')) + 'O' + (++objN);
     if (post.names[si] && el.id) post.names[si][el.id] = name;
     const alt = el.decorative ? '' : (el.alt || (el.type === 'icon' ? 'Icon: ' + el.name : ''));
     if (alt || el.decorative) post.descr[name] = { alt, decorative: !!el.decorative };
     await addEl2(slide, el, pres, post, si, isLayer, g, name);
     return name;
   }
+  X.extraEl = X.extraEl || {}; // type → async (slide, el, pres, post, g, name) for ink, zoom, video, audio
   async function addEl2(slide, el, pres, post, si, isLayer, g, name) {
+    if (X.extraEl[el.type]) return X.extraEl[el.type](slide, el, pres, post, g, name);
     if (el.type === 'text' || el.type === 'shape') {
       if (SL.isLine(el)) {
         const lo = lineOpts(el, pres) || { color: hx('text', pres), width: 2 };
@@ -244,7 +247,7 @@
       const runs = X.runs(el, pres);
       const ins = el.inset || [9.6, 4.8, 9.6, 4.8];
       const o = Object.assign(g, {
-        shape: el.type === 'shape' ? (SHAPE_MAP[el.kind] || 'rect') : 'rect',
+        shape: el.type === 'shape' ? (SHAPE_MAP[el.kind] || (/^actionButton\w+$/.test(el.kind || '') ? el.kind : 'rect')) : 'rect',
         valign: el.valign === 'middle' ? 'middle' : el.valign === 'bottom' ? 'bottom' : 'top', align: el.align || 'left',
         margin: [ins[0] * .75, ins[2] * .75, ins[3] * .75, ins[1] * .75], objectName: name, wrap: el.wrap !== false,
         fill: fillOpts(el.fill, el, pres, post, name), line: lineOpts(el, pres), shadow: shadowOpt(el),
@@ -329,6 +332,8 @@
     const adv = t.auto != null && t.auto !== false ? ` advTm="${Math.round(t.auto * 1000)}"` : '';
     const click = t.click === false ? ' advClick="0"' : '';
     if (!t.type || t.type === 'none') return `<p:transition${click}${adv}/>`;
+    // Morph (PowerPoint 2019 / 365) with a fade for older readers
+    if (t.type === 'morph') return `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:p159="http://schemas.microsoft.com/office/powerpoint/2015/09/main" Requires="p159"><p:transition xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" spd="slow" p14:dur="${t.dur || 1000}"${click}${adv}><p159:morph option="byObject"/></p:transition></mc:Choice><mc:Fallback><p:transition spd="slow"${click}${adv}><p:fade/></p:transition></mc:Fallback></mc:AlternateContent>`;
     // mc:AlternateContent so PowerPoint picks up p14 effects (flip/zoom duration) while older readers use the fallback
     const p14 = { flip: `<p14:flip dir="${dir === 'right' ? 'r' : 'l'}"/>`, cube: `<p14:prism dir="${d4}"/>`, zoom: '<p14:ripple/>' }[t.type];
     if (p14 && t.type !== 'zoom') return `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" Requires="p14"><p:transition spd="${spd}" p14:dur="${t.dur || 700}"${click}${adv}>${p14}</p:transition></mc:Choice><mc:Fallback><p:transition spd="${spd}"${click}${adv}>${inner}</p:transition></mc:Fallback></mc:AlternateContent>`;
@@ -400,6 +405,9 @@
       xml = X.setDescr(xml, post.descr || {});
       if (xml !== orig) zip.file(path, xml);
     }
+    // links and action settings (a:hlinkClick on objects; internal text links)
+    if (window.SLLinks) for (let i = 0; i < n && i < pres.slides.length; i++) { try { await SLLinks.exportSlide(zip, i, pres, post.names[i] || {}); } catch (err) { console.warn('links', i, err); } }
+    if (X.postHooks) for (const f of X.postHooks) { try { await f(zip, post, n); } catch (err) { console.warn(err); } }
     // theme fonts: Devanagari complex-script faces in the font scheme
     for (const tp of Object.keys(zip.files).filter(f => /^ppt\/theme\/theme\d+\.xml$/.test(f))) {
       let t = await zip.file(tp).async('string'); const f = post.fonts || {};
@@ -473,7 +481,7 @@
     if (meta.master && meta.master.layoutGraphics) Object.values(meta.master.layoutGraphics).forEach(l => l.forEach(el => { if (el.type === 'image') { const m = post.masterNames[el.id]; if (m) { el._n = m.name; el._s = m.slide; } delete el.src; } }));
     for (let i = 0; i < n && i < pres.slides.length; i++) {
       const s = SL.clone(pres.slides[i]); const names = post.names[i] || {};
-      [...s.elements, ...(s.layer || [])].forEach(el => { if (el.type === 'image') { if (el.src) el._n = names[el.id] || null; delete el.src; } });
+      [...s.elements, ...(s.layer || [])].forEach(el => { if (el.type === 'image' || el.type === 'video' || el.type === 'audio') { if (el.src) el._n = names[el.id] || null; delete el.src; delete el.poster; } });
       if (s.background && s.background.type === 'image') { delete s.background.src; s.background._img = true; }
       meta.slides.push({ h: await X.slideHash(zip, i + 1), s });
     }
