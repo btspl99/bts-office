@@ -189,12 +189,7 @@
       <div class="rstack">
         <button class="rb md" data-cmd="ctl-check" data-icon="square-check" title="Insert a check box (click it to tick)"><span>Check box</span></button>
         <button class="rb md" data-cmd="ctl-drop" data-icon="list-chevrons-up-down" title="Insert a drop-down list"><span>Drop-down</span></button>
-        <button class="rb md" data-cmd="ctl-date" data-icon="calendar-days" title="Insert a date picker"><span>Date picker</span></button>
-      </div>
-      <div class="rstack">
-        <button class="rb md" data-cmd="ctl-text" data-icon="text-cursor-input" title="Insert a plain text field"><span>Text field</span></button>
-        <button class="rb md" data-cmd="ctl-props" data-icon="settings-2" title="Properties of the selected form control"><span>Properties</span></button>
-        <button class="rb md" data-cmd="restrict-forms" data-icon="lock" title="Restrict editing to filling in forms"><span>Restrict to forms</span></button>
+        <button class="rb md" data-cmd="ctl-text" data-icon="text-cursor-input" title="Insert a plain text field (date picker, properties and “Restrict to forms” are under Form control)"><span>Text field</span></button>
       </div>
     </div><div class="rgroup-label">Forms</div></div>
   </section>
@@ -329,8 +324,10 @@
   <section class="ribbon-panel" data-panel="review">
     <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg on" data-cmd="spelling" id="btn-spell" data-icon="spell-check" title="Show spelling mistakes"><span>Spelling</span></button>
-      <button class="rb lg" data-cmd="thesaurus" id="btn-thes" data-icon="book-a" title="Thesaurus — words with a similar meaning (Shift+F7)"><span>Thesaurus</span></button>
-      <button class="rb lg" data-cmd="word-count" data-icon="book-open-check" title="Word count, reading time and readability"><span>Word count</span></button>
+      <div class="rstack">
+        <button class="rb md" data-cmd="thesaurus" id="btn-thes" data-icon="book-a" title="Thesaurus — words with a similar meaning (Shift+F7)"><span>Thesaurus</span></button>
+        <button class="rb md" data-cmd="word-count" data-icon="book-open-check" title="Word count, reading time and readability"><span>Word count</span></button>
+      </div>
     </div><div class="rgroup-label">Proofing</div></div>
     <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg split" data-cmd="indic-toggle" id="btn-indic" data-icon="languages" title="Type in Hindi or Marathi using English letters (Ctrl+Alt+H / Ctrl+Alt+M)"><span>Type हिंदी <svg class="ic caret" viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg></span></button>
@@ -398,6 +395,7 @@
       <label class="check rcheck"><input type="checkbox" data-cmd="ruler" id="chk-ruler" checked> Ruler</label>
       <label class="check rcheck"><input type="checkbox" data-cmd="nav-pane" id="chk-nav"> Navigation pane</label>
       <label class="check rcheck"><input type="checkbox" data-cmd="marks-check" id="chk-marks"> Formatting marks</label>
+    </div><div class="rstack">
       <label class="check rcheck"><input type="checkbox" data-cmd="styles-pane-check" id="chk-styles"> Styles pane</label>
       <label class="check rcheck"><input type="checkbox" data-cmd="show-bm" id="chk-bm"> Bookmarks</label>
     </div></div><div class="rgroup-label">Show</div></div>

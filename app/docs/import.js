@@ -759,7 +759,8 @@ ${$('#fn-area').innerHTML}
         else if (n === 'text:page-count') out += '<span class="fld" data-fld="pages" contenteditable="false">1</span>';
         else if (n === 'text:note') {
           const body = first(c, 'text:note-body'); const text = body ? kids(body, 'text:p').map(p => p.textContent).join('\n').trim() : '';
-          out += `<sup class="fn-ref" data-fn="fo${++fnN}" contenteditable="false" data-text="${esc(text)}">${fnN}</sup>`;
+          if (att(c, 'text:note-class') === 'endnote') out += `<sup class="en-ref" data-en="eo${++fnN}" contenteditable="false" data-text="${esc(text)}">i</sup>`;
+          else out += `<sup class="fn-ref" data-fn="fo${++fnN}" contenteditable="false" data-text="${esc(text)}">${fnN}</sup>`;
         }
         else if (n === 'office:annotation') {
           const nm = att(c, 'office:name'); const txt = kids(c, 'text:p').map(p => p.textContent).join('\n');
