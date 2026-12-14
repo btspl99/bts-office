@@ -10,7 +10,7 @@
     precisionRounding: 10,
   };
 
-  const META_PROPS = ['styles', 'colW', 'rowH', 'hiddenR', 'hiddenC', 'merges', 'comments', 'links', 'validations', 'cf', 'tables', 'filter', 'charts', 'images', 'page', 'freeze', 'rowCount', 'colCount', 'filterHidden', 'sparklines', 'threads', 'outlineR', 'outlineC', 'pivots', 'allowRanges'];
+  const META_PROPS = ['styles', 'colW', 'rowH', 'hiddenR', 'hiddenC', 'merges', 'comments', 'links', 'validations', 'cf', 'tables', 'filter', 'charts', 'images', 'page', 'freeze', 'rowCount', 'colCount', 'filterHidden', 'sparklines', 'threads', 'outlineR', 'outlineC', 'pivots', 'allowRanges', 'slicers'];
 
   class Sheet {
     constructor(wb, name) {
@@ -26,6 +26,8 @@
          PivotTable definitions whose output lives on this sheet, protection options/hash, ranges editable while protected */
       this.sparklines = []; this.threads = new Map(); this.outlineR = new Map(); this.outlineC = new Map(); this.pivots = [];
       this.protection = null; this.allowRanges = [];
+      /* 1.4: slicers (floating filter panels for tables / PivotTables on this sheet) */
+      this.slicers = [];
       this.rowCount = 1000; this.colCount = 100;
       this.sel = { r0: 0, c0: 0, r1: 0, c1: 0 }; this.active = { r: 0, c: 0 }; this.scroll = { x: 0, y: 0 };
       this._geomDirty = true;
@@ -145,7 +147,7 @@
       this.resetBook();
     }
     /** workbook-level 1.2 state: theme, custom/modified cell styles, scenarios, structure protection */
-    resetBook() { this.theme = 'bts'; this.themeOver = null; this.defSize = 11; this.customStyles = []; this.styleMods = {}; this.scenarios = []; this.protectStructure = null; }
+    resetBook() { this.theme = 'bts'; this.themeOver = null; this.defSize = 11; this.customStyles = []; this.styleMods = {}; this.scenarios = []; this.protectStructure = null; this.watches = []; this.changes = []; this.queries = []; }
     static get config() { return HF_CONFIG; }
     get active() { return this.sheets[this.activeIndex]; }
     on(fn) { this.listeners.add(fn); }
@@ -408,6 +410,7 @@
       const fix = (from, to) => {
         this.sheets.forEach(x => { x.charts.forEach(ch => { if (ch.sheet === from) ch.sheet = to; }); x.pivots.forEach(p => { if (p.src && p.src.sheet === from) p.src.sheet = to; }); x.sparklines.forEach(g => g.items.forEach(it => { if (it.sheet === from) it.sheet = to; })); });
         this.scenarios.forEach(sc => { if (sc.sheet === from) sc.sheet = to; });
+        (this.watches || []).forEach(w => { if (w.sheet === from) w.sheet = to; }); (this.changes || []).forEach(c => { if (c.sheet === from) c.sheet = to; }); (this.queries || []).forEach(q => { if (q.dest && q.dest.sheet === from) q.dest.sheet = to; });
       };
       this.custom(() => { this.hf.renameSheet(s.id, name); s.name = name; fix(old, name); }, () => { this.hf.renameSheet(s.id, old); s.name = old; fix(name, old); });
     }
@@ -475,6 +478,7 @@
         case 'formula': { try { const f = SU.shiftFormula(rule.formula, r - rule.range.r0, c - rule.range.c0); const res = sheet.wb.hf.calculateFormula(SU.toHF(f), sheet.id); hit = res === true || (typeof res === 'number' && res !== 0); } catch { } break; }
         case 'bar': if (num !== null && st.max > st.min0) { out = out || {}; out.bar = { pct: (num - st.min0) / (st.max - st.min0), color: rule.color || '#5B9BD5' }; } else if (num !== null && st.max === st.min0 && st.max > 0) { out = out || {}; out.bar = { pct: 1, color: rule.color || '#5B9BD5' }; } continue;
         case 'scale': if (num !== null) { out = out || {}; const cols = rule.colors || ['#F8696B', '#FFEB84', '#63BE7B']; out.fill = scaleColor(num, st.min, st.max, cols); } continue;
+        case 'icons': if (num !== null) { out = out || {}; const n = SU.ICON_SETS[rule.set] ? SU.ICON_SETS[rule.set].n : 3; const t = st.max > st.min ? (num - st.min) / (st.max - st.min) : 1; const cuts = rule.cuts || (n === 3 ? [1 / 3, 2 / 3] : n === 4 ? [.25, .5, .75] : [.2, .4, .6, .8]); let lvl = 0; cuts.forEach(x => { if (t >= x - 1e-12) lvl++; }); out.icon = { set: rule.set || '3arrows', level: lvl, n }; } continue;
       }
       if (hit) { out = out || {}; const f = rule.fmt || {}; if (f.fill) out.fill = f.fill; if (f.color) out.color = f.color; if (f.b) out.b = true; if (rule.stop) break; }
     }
@@ -502,6 +506,12 @@
     return t < .5 ? mix(cols[0], cols[1], t * 2) : mix(cols[1], cols[2], (t - .5) * 2);
   }
   SU.mixColor = mix;
+  /* icon sets for conditional formatting (Excel names in .x); levels go from lowest (0) to highest */
+  SU.ICON_SETS = {
+    '3arrows': { n: 3, label: '3 arrows (coloured)', x: '3Arrows' }, '3traffic': { n: 3, label: '3 traffic lights', x: '3TrafficLights1' },
+    '3symbols': { n: 3, label: '3 symbols (circled)', x: '3Symbols' }, '3flags': { n: 3, label: '3 flags', x: '3Flags' },
+    '4arrows': { n: 4, label: '4 arrows (coloured)', x: '4Arrows' }, '5rating': { n: 5, label: '5 ratings', x: '5Rating' },
+  };
 
   window.SheetModel = { Workbook, Sheet, shiftRange, HF_CONFIG };
 })();

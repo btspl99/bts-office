@@ -38,6 +38,15 @@
 <script src="sheets/io.js" defer></script>
 <script src="sheets/ods.js" defer></script>
 <script src="sheets/autosave.js" defer></script>
+<script src="sheets/widgets.js" defer></script>
+<script src="sheets/quick.js" defer></script>
+<script src="sheets/chartsx.js" defer></script>
+<script src="sheets/audit.js" defer></script>
+<script src="sheets/history.js" defer></script>
+<script src="sheets/solver.js" defer></script>
+<script src="sheets/getdata.js" defer></script>
+<script src="sheets/slicers.js" defer></script>
+<script src="sheets/sync.js" defer></script>
 <script src="sheets/dialogs.js" defer></script>
 <script src="sheets/templates.js" defer></script>
 <script src="sheets/app.js" defer></script>
@@ -136,7 +145,12 @@
     <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg" data-cmd="pivot-insert" data-icon="table-properties" title="PivotTable — summarize data by rows, columns and values"><span>PivotTable</span></button>
       <button class="rb lg" data-cmd="format-table" data-icon="table" title="Create a table from the selection (Ctrl+T)"><span>Table</span></button>
-    </div><div class="rgroup-label">Tables</div></div>
+      <div class="rcol">
+        <button class="rb md" data-cmd="quick-analysis" data-icon="sparkles" title="Quick Analysis (Ctrl+Q) — formatting, charts, totals, tables and sparklines for the selection, with live preview">Quick Analysis</button>
+        <button class="rb md" data-cmd="slicer-insert" data-icon="square-mouse-pointer" title="Slicer — buttons that filter a table or PivotTable (select a cell in the table first)">Slicer</button>
+        <button class="rb md" data-cmd="checkbox-insert" data-icon="square-check" title="Checkbox — show TRUE / FALSE cells as checkboxes (Space toggles)">Checkbox</button>
+      </div>
+    </div><div class="rgroup-label">Tables &amp; Controls</div></div>
     <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg" data-cmd="insert-image" data-icon="image" title="Insert a picture from this PC"><span>Picture</span></button>
     </div><div class="rgroup-label">Illustrations</div></div>
@@ -159,6 +173,15 @@
         <button class="rb md" data-cmd="chart-radar" data-icon="radar" title="Radar chart">Radar</button>
         <button class="rb md" data-cmd="chart-doughnut" data-icon="circle-dot" title="Doughnut chart">Doughnut</button>
         <button class="rb md" data-cmd="chart-stackedColumn" data-icon="chart-column-stacked" title="Stacked column chart">Stacked</button>
+      </div>
+      <div class="rcol">
+        <button class="rb md" data-cmd="chart-treemap" data-icon="layout-grid" title="Treemap — compare parts of a whole as nested rectangles (label columns + a value column)">Treemap</button>
+        <button class="rb md" data-cmd="chart-sunburst" data-icon="sun" title="Sunburst — hierarchy as rings (label columns from outer to inner level + a value column)">Sunburst</button>
+        <button class="rb md" data-cmd="chart-funnel" data-icon="filter" title="Funnel chart — values through the stages of a process">Funnel</button>
+      </div>
+      <div class="rcol">
+        <button class="rb md" data-cmd="chart-boxWhisker" data-icon="chart-candlestick" title="Box &amp; whisker — spread of each column of numbers: quartiles, median, mean and outliers">Box &amp; Whisker</button>
+        <button class="rb md" data-cmd="chart-recommended" data-icon="wand-sparkles" title="Recommended charts for the selected data">Recommended ▾</button>
       </div>
     </div><div class="rgroup-label">Charts</div></div>
     <div class="rgroup"><div class="rgroup-body"><div class="rcol">
@@ -239,6 +262,10 @@
         <button class="rb md" data-cmd="trace-clear" data-icon="x" title="Remove trace highlights">Remove Arrows</button>
       </div>
       <button class="rb lg" data-cmd="show-formulas" data-icon="file-code" title="Show formulas (Ctrl+`)" id="btn-showf"><span>Show Formulas</span></button>
+      <div class="rcol">
+        <button class="rb md" data-cmd="evaluate-formula" data-icon="list-video" title="Evaluate Formula — step through the formula in the active cell">Evaluate Formula</button>
+        <button class="rb md" data-cmd="watch-window" data-icon="eye" title="Watch Window — keep an eye on cell values while you work" id="btn-watch">Watch Window</button>
+      </div>
     </div><div class="rgroup-label">Formula Auditing</div></div>
     <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg" data-cmd="recalc" data-icon="refresh-cw" title="Calculation is automatic. Click to recalculate now (F9)"><span>Calculate Now</span></button>
@@ -248,9 +275,14 @@
   <!-- DATA -->
   <section class="ribbon-panel" data-panel="data">
     <div class="rgroup"><div class="rgroup-body">
-      <button class="rb lg" data-cmd="import-text" data-icon="file-text" title="Import data from a CSV / text file into this sheet"><span>From Text/CSV</span></button>
-      <button class="rb lg" data-cmd="pivot-refresh-all" data-icon="refresh-cw" title="Refresh all PivotTables in the workbook from their source data"><span>Refresh All</span></button>
-    </div><div class="rgroup-label">Get &amp; Refresh</div></div>
+      <button class="rb lg" data-cmd="getdata-menu" data-icon="database" title="Get Data — import CSV, text, JSON, XML or another workbook with a preview and transform steps"><span>Get Data ▾</span></button>
+      <div class="rcol">
+        <button class="rb md" data-cmd="getdata-csv" data-icon="file-text" title="From Text/CSV — import with preview, column types and steps">From Text/CSV</button>
+        <button class="rb md" data-cmd="import-text" data-icon="file-down" title="Quick import of a CSV / text file into this sheet at the selected cell">Quick Import</button>
+        <button class="rb md" data-cmd="queries" data-icon="list-tree" title="Queries &amp; Connections — refresh, edit or delete imported data">Queries</button>
+      </div>
+      <button class="rb lg" data-cmd="refresh-all" data-icon="refresh-cw" title="Refresh All — reload every query and PivotTable in the workbook"><span>Refresh All</span></button>
+    </div><div class="rgroup-label">Get &amp; Transform</div></div>
     <div class="rgroup"><div class="rgroup-body">
       <div class="rcol">
         <button class="rb md" data-cmd="sort-asc" data-icon="arrow-down-a-z" title="Sort A to Z (smallest to largest)">Sort A→Z</button>
@@ -280,6 +312,9 @@
       <button class="rb md" data-cmd="goal-seek" data-icon="target" title="Goal Seek — find the input that gives the result you want">Goal Seek</button>
       <button class="rb md" data-cmd="scenarios" data-icon="layers" title="Scenario Manager — save and switch between sets of input values">Scenario Manager</button>
     </div></div><div class="rgroup-label">What-If Analysis</div></div>
+    <div class="rgroup"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="solver" data-icon="sigma" title="Solver — maximise, minimise or hit a target by changing cells, with constraints (Simplex LP or GRG Nonlinear)"><span>Solver</span></button>
+    </div><div class="rgroup-label">Analyze</div></div>
     <div class="rgroup"><div class="rgroup-body">
       <div class="rcol">
         <button class="rb md" data-cmd="group" data-icon="group" title="Group rows or columns (Alt+Shift+→) — adds an outline with +/- buttons">Group</button>
@@ -320,6 +355,10 @@
       </div>
     </div><div class="rgroup-label">Notes</div></div>
     <div class="rgroup"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="changes-pane" data-icon="history" title="Show Changes — recent edits to this workbook, with filters" id="btn-changes"><span>Show Changes</span></button>
+      <button class="rb lg" data-cmd="cell-history" data-icon="file-clock" title="Edit history of the selected cell"><span>Cell History</span></button>
+    </div><div class="rgroup-label">Changes</div></div>
+    <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg" data-cmd="protect" data-icon="lock" title="Protect sheet — optional password; only unlocked cells stay editable" id="btn-protect"><span>Protect Sheet</span></button>
       <button class="rb lg" data-cmd="protect-workbook" data-icon="book-lock" title="Protect workbook structure — stop sheets being added, deleted, renamed or moved" id="btn-protectwb"><span>Protect Workbook</span></button>
       <button class="rb lg" data-cmd="allow-ranges" data-icon="lock-open" title="Allow edit ranges — ranges people can edit on a protected sheet"><span>Allow Edit Ranges</span></button>
@@ -339,7 +378,8 @@
       <button class="rb lg" data-cmd="zoom-sel" data-icon="scan" title="Zoom to selection"><span>Zoom to Selection</span></button>
     </div><div class="rgroup-label">Zoom</div></div>
     <div class="rgroup"><div class="rgroup-body">
-      <button class="rb lg" data-cmd="new-window" data-icon="app-window" title="Open a new window"><span>New Window</span></button>
+      <button class="rb lg" data-cmd="new-window" data-icon="app-window" title="New Window — a second window on this workbook; edits show in both"><span>New Window</span></button>
+      <button class="rb lg" data-cmd="split" data-icon="layout-panel-top" title="Split — divide the window into panes that scroll separately (drag the bar to move it, double-click to remove)" id="btn-split"><span>Split</span></button>
       <button class="rb lg" data-cmd="freeze-menu" data-icon="snowflake" title="Freeze panes" id="btn-freeze"><span>Freeze Panes ▾</span></button>
     </div><div class="rgroup-label">Window</div></div>
   </section>
@@ -382,6 +422,7 @@
       <button class="rb md" data-cmd="table-pivot" data-icon="table-properties" title="Summarize this table with a PivotTable">Summarize with PivotTable</button>
       <button class="rb md" data-cmd="remove-duplicates" data-icon="copy-minus" title="Remove duplicate rows from the table">Remove Duplicates</button>
       <button class="rb md" data-cmd="table-convert" data-icon="table-2" title="Convert to a normal range (keeps the formatting)">Convert to Range</button>
+      <button class="rb md" data-cmd="slicer-insert" data-icon="square-mouse-pointer" title="Insert Slicer — filter this table with buttons">Insert Slicer</button>
     </div></div><div class="rgroup-label">Tools</div></div>
     <div class="rgroup"><div class="rgroup-body">
       <div class="rcol">
@@ -422,6 +463,7 @@
     <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg" data-cmd="pivot-chart" data-icon="chart-column-big" title="PivotChart — a chart linked to this PivotTable"><span>PivotChart</span></button>
       <button class="rb lg" data-cmd="pivot-fields" data-icon="panel-right" title="Show or hide the PivotTable Fields list" id="btn-pvfields"><span>Field List</span></button>
+      <button class="rb lg" data-cmd="slicer-insert" data-icon="square-mouse-pointer" title="Insert Slicer — filter this PivotTable with buttons"><span>Insert Slicer</span></button>
     </div><div class="rgroup-label">Show</div></div>
     <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg" data-cmd="pivot-subtotals" data-icon="list-ordered" title="Subtotals — show or hide"><span>Subtotals ▾</span></button>

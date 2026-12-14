@@ -33,13 +33,19 @@
     scroller.addEventListener('mouseleave', () => G.onHoverCell && G.onHoverCell(null));
     scroller.addEventListener('dblclick', onDblClick);
     scroller.addEventListener('contextmenu', onContext);
-    scroller.addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); BTS.setZoom(BTS.zoom + (e.deltaY < 0 ? 10 : -10)); } }, { passive: false });
+    scroller.addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); BTS.setZoom(BTS.zoom + (e.deltaY < 0 ? 10 : -10)); return; } splitWheel(e); }, { passive: false });
     new MutationObserver(() => readTheme() || G.render()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     resize();
   };
   const S = () => wb.active;
   G.sheet = S;
 
+  /* split panes: the wheel scrolls the pane under the pointer */
+  function splitWheel(e) {
+    const s = S(); const f = frozen(); if (!f.split) return; const p = local(e); const z = G.z;
+    if (f.fr && p.y >= curHH && p.y < curHH + f.fh && !e.shiftKey) { e.preventDefault(); s.freeze.sy = SU.clamp((s.freeze.sy || 0) + e.deltaY / z, 0, Math.max(0, s.totalH() - f.fh / z)); G.renderNow(); G.onScroll && G.onScroll(); return; }
+    if (f.fc && p.x >= curHW && p.x < curHW + f.fw && (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY))) { e.preventDefault(); const d = e.shiftKey ? e.deltaY || e.deltaX : e.deltaX; s.freeze.sx = SU.clamp((s.freeze.sx || 0) + d / z, 0, Math.max(0, s.totalW() - f.fw / z)); G.renderNow(); G.onScroll && G.onScroll(); }
+  }
   function resize() {
     const r = host.getBoundingClientRect(); dpr = window.devicePixelRatio || 1;
     W = Math.max(1, Math.floor(r.width)); H = Math.max(1, Math.floor(r.height));
@@ -64,13 +70,17 @@
   G.ogW = () => { const s = S(); if (!s || !s.showHeadings || !s.outlineR || !s.outlineR.size) return 0; return (outlineInfo(s.outlineR).max + 1) * OG + 4; };
   G.ogH = () => { const s = S(); if (!s || !s.showHeadings || !s.outlineC || !s.outlineC.size) return 0; return (outlineInfo(s.outlineC).max + 1) * OG + 4; };
   let fontUI; function getFontUI() { return fontUI || (fontUI = getComputedStyle(document.body).fontFamily); }
-  function frozen() { const s = S(), z = G.z; return { fr: s.freeze.r, fc: s.freeze.c, fw: s.colLeft(s.freeze.c) * z, fh: s.rowTop(s.freeze.r) * z }; }
+  /* Frozen panes: s.freeze = {r, c}. Split panes: s.freeze = {r:0, c:0, split:true, hy, wx, sy, sx} — the top pane is hy
+     sheet px tall and scrolls vertically on its own (sy), the left pane is wx wide and scrolls horizontally (sx),
+     like Excel's View ▸ Split. The bottom-right pane is the normal scroller. */
+  function frozen() { const s = S(), z = G.z; const F = s.freeze; if (F.split) return { fr: F.hy > 0 ? 1 : 0, fc: F.wx > 0 ? 1 : 0, fw: (F.wx || 0) * z, fh: (F.hy || 0) * z, split: true, ox: F.sx || 0, oy: F.sy || 0 }; return { fr: F.r, fc: F.c, fw: s.colLeft(F.c) * z, fh: s.rowTop(F.r) * z, split: false, ox: 0, oy: 0 }; }
   G.frozen = frozen;
+  G._pane = null; // {L, T} while a pane is being drawn
   /** screen x (relative to host) of sheet column left edge */
-  G.colX = (c) => { const s = S(), z = G.z, hw = curHW; return c < s.freeze.c ? hw + s.colLeft(c) * z : hw + s.colLeft(c) * z - scroller.scrollLeft; };
-  G.rowY = (r) => { const s = S(), z = G.z, hh = curHH; return r < s.freeze.r ? hh + s.rowTop(r) * z : hh + s.rowTop(r) * z - scroller.scrollTop; };
-  G.colAtX = (x) => { const s = S(), z = G.z, f = frozen(); const lx = x - curHW; if (lx < f.fw) return s.colAt(Math.max(0, lx) / z); return s.colAt((lx + scroller.scrollLeft) / z); };
-  G.rowAtY = (y) => { const s = S(), z = G.z, f = frozen(); const ly = y - curHH; if (ly < f.fh) return s.rowAt(Math.max(0, ly) / z); return s.rowAt((ly + scroller.scrollTop) / z); };
+  G.colX = (c) => { const s = S(), z = G.z, hw = curHW; const left = G._pane ? G._pane.L : c < s.freeze.c; return left ? hw + (s.colLeft(c) - (s.freeze.split ? s.freeze.sx || 0 : 0)) * z : hw + s.colLeft(c) * z - scroller.scrollLeft; };
+  G.rowY = (r) => { const s = S(), z = G.z, hh = curHH; const top = G._pane ? G._pane.T : r < s.freeze.r; return top ? hh + (s.rowTop(r) - (s.freeze.split ? s.freeze.sy || 0 : 0)) * z : hh + s.rowTop(r) * z - scroller.scrollTop; };
+  G.colAtX = (x) => { const s = S(), z = G.z, f = frozen(); const lx = x - curHW; if (lx < f.fw) return s.colAt(Math.max(0, lx) / z + f.ox); return s.colAt((lx + scroller.scrollLeft) / z); };
+  G.rowAtY = (y) => { const s = S(), z = G.z, f = frozen(); const ly = y - curHH; if (ly < f.fh) return s.rowAt(Math.max(0, ly) / z + f.oy); return s.rowAt((ly + scroller.scrollTop) / z); };
   G.cellRect = (r, c, noMerge) => {
     const s = S(), z = G.z; const m = noMerge ? null : s.mergeAt(r, c);
     if (m) { const x = G.colX(m.c0), y = G.rowY(m.r0); return { x, y, w: (s.colLeft(m.c1 + 1) - s.colLeft(m.c0)) * z, h: (s.rowTop(m.r1 + 1) - s.rowTop(m.r0)) * z, m }; }
@@ -135,15 +145,16 @@
     const colRange = (fromX, toX) => [s.colAt(fromX / z), s.colAt(toX / z)];
     const rowRange = (fromY, toY) => [s.rowAt(fromY / z), s.rowAt(toY / z)];
     const mainCols = colRange(f.fw + sl, W - hw + sl), mainRows = rowRange(f.fh + st, H - hh + st);
-    const frCols = f.fc ? [0, f.fc - 1] : null, frRows = f.fr ? [0, f.fr - 1] : null;
-    quads.push({ rows: mainRows, cols: mainCols, clip: [hw + f.fw, hh + f.fh, W - hw - f.fw, H - hh - f.fh] });
-    if (frRows) quads.push({ rows: frRows, cols: mainCols, clip: [hw + f.fw, hh, W - hw - f.fw, f.fh] });
-    if (frCols) quads.push({ rows: mainRows, cols: frCols, clip: [hw, hh + f.fh, f.fw, H - hh - f.fh] });
-    if (frRows && frCols) quads.push({ rows: frRows, cols: frCols, clip: [hw, hh, f.fw, f.fh] });
+    const frCols = f.fc ? (f.split ? colRange(f.ox * z, f.ox * z + f.fw - 1) : [0, f.fc - 1]) : null, frRows = f.fr ? (f.split ? rowRange(f.oy * z, f.oy * z + f.fh - 1) : [0, f.fr - 1]) : null;
+    quads.push({ rows: mainRows, cols: mainCols, clip: [hw + f.fw, hh + f.fh, W - hw - f.fw, H - hh - f.fh], pane: { L: false, T: false } });
+    if (frRows) quads.push({ rows: frRows, cols: mainCols, clip: [hw + f.fw, hh, W - hw - f.fw, f.fh], pane: { L: false, T: true } });
+    if (frCols) quads.push({ rows: mainRows, cols: frCols, clip: [hw, hh + f.fh, f.fw, H - hh - f.fh], pane: { L: true, T: false } });
+    if (frRows && frCols) quads.push({ rows: frRows, cols: frCols, clip: [hw, hh, f.fw, f.fh], pane: { L: true, T: true } });
     G.visible = { r0: mainRows[0], r1: mainRows[1], c0: mainCols[0], c1: mainCols[1] };
-    for (const q of quads) { ctx.save(); ctx.beginPath(); ctx.rect(...q.clip); ctx.clip(); drawCells(s, q.rows[0], q.rows[1], q.cols[0], q.cols[1]); drawSelection(s); ctx.restore(); }
+    for (const q of quads) { ctx.save(); ctx.beginPath(); ctx.rect(...q.clip); ctx.clip(); G._pane = q.pane; try { drawCells(s, q.rows[0], q.rows[1], q.cols[0], q.cols[1]); drawSelection(s); } finally { G._pane = null; } ctx.restore(); }
     drawHeaders(s, hw, hh, f, mainCols, mainRows, frCols, frRows);
-    if (f.fr || f.fc) { ctx.strokeStyle = '#9aa3b2'; ctx.lineWidth = 1.5; ctx.beginPath(); if (f.fr) { ctx.moveTo(0, al(hh + f.fh)); ctx.lineTo(W, al(hh + f.fh)); } if (f.fc) { ctx.moveTo(al(hw + f.fw), 0); ctx.lineTo(al(hw + f.fw), H); } ctx.stroke(); }
+    if (f.split && (f.fr || f.fc)) { ctx.fillStyle = theme.dark ? '#4a5466' : '#b9c0cb'; if (f.fr) ctx.fillRect(0, al(hh + f.fh) - 2, W, 4); if (f.fc) ctx.fillRect(al(hw + f.fw) - 2, 0, 4, H); }
+    else if (f.fr || f.fc) { ctx.strokeStyle = '#9aa3b2'; ctx.lineWidth = 1.5; ctx.beginPath(); if (f.fr) { ctx.moveTo(0, al(hh + f.fh)); ctx.lineTo(W, al(hh + f.fh)); } if (f.fc) { ctx.moveTo(al(hw + f.fw), 0); ctx.lineTo(al(hw + f.fw), H); } ctx.stroke(); }
     G.positionObjects && G.positionObjects();
     G.afterRender && G.afterRender();
   };
@@ -185,6 +196,7 @@
         const fill = (cf && cf.fill) || st.fill || (tb && tb.fill);
         if (fill) { ctx.fillStyle = fill; ctx.fillRect(al(G.colX(c)), al(y), al(cw) + 0.5, al(rh) + 0.5); }
         if (cf && cf.bar) drawBar(G.colX(c), y, cw, rh, cf.bar);
+        if (cf && cf.icon) drawIcon(G.colX(c), y, cw, rh, cf.icon);
         if (spk) { const sp = spk.get(key(r, c)); if (sp && window.Spark) Spark.draw(ctx, s, sp.g, sp.it, G.colX(c), y, cw, rh, dpr); }
       }
     }
@@ -202,7 +214,7 @@
       for (let c = cExt0; c <= cExt1; c++) {
         const cw = s.colWidth(c) * z; if (!cw) continue;
         if (inMerge.has(key(r, c)) || (s.merges.length && s.mergeAt(r, c))) continue;
-        if (s.isEmpty(r, c)) continue;
+        if (s.isEmpty(r, c) && !(G.widgetAt && G.widgetAt(s, r, c))) continue;
         const inView = c >= c0 && c <= c1;
         drawCellText(s, r, c, G.colX(c), y, cw, rh, inView, c0, c1, ver);
       }
@@ -245,7 +257,7 @@
     const r = fl.range.r0; const z = G.z; if (!s.colWidth(c)) return;
     const x = G.colX(c), y = G.rowY(r), w = s.colWidth(c) * z, h = s.rowHeight(r) * z;
     const sz = Math.min(h - 4, 16 * Math.max(.8, Math.min(z, 1.4))); const bx = x + w - sz - 2, by = y + h - sz - 2;
-    const active = fl.cols && fl.cols[c] && (fl.cols[c].values || fl.cols[c].cond);
+    const active = fl.cols && fl.cols[c] && (fl.cols[c].values || fl.cols[c].cond || fl.cols[c].fill !== undefined || fl.cols[c].font !== undefined);
     ctx.fillStyle = '#fff'; ctx.strokeStyle = active ? theme.accent : '#a6adba'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.roundRect ? ctx.roundRect(al(bx) + .5, al(by) + .5, sz - 1, sz - 1, 2) : ctx.rect(al(bx) + .5, al(by) + .5, sz - 1, sz - 1); ctx.fill(); ctx.stroke();
     ctx.fillStyle = active ? theme.accent : '#4b5363';
@@ -271,6 +283,25 @@
     ctx.fillStyle = g; ctx.fillRect(x + pad, y + pad + 1, bw, h - pad * 2 - 2);
     ctx.strokeStyle = bar.color; ctx.lineWidth = 1 / dpr; ctx.strokeRect(ln(x + pad), ln(y + pad + 1), al(bw), al(h - pad * 2 - 3));
   }
+  /* conditional formatting icon sets: drawn at the left of the cell */
+  const ICON_COL = { red: '#D9392B', amber: '#F2B01E', green: '#2E9E4F', grey: '#8C939E' };
+  function drawIcon(x, y, w, h, ic) {
+    const z = G.z; const sz = Math.min(h - 4, 13 * Math.max(.8, Math.min(z, 1.6))); if (sz < 5) return;
+    const cx = x + 3 * z + sz / 2, cy = y + h / 2; const lv = ic.level, n = ic.n; const top = n - 1;
+    const tri = (up, col) => { ctx.fillStyle = col; ctx.beginPath(); if (up) { ctx.moveTo(cx, cy - sz / 2); ctx.lineTo(cx + sz / 2, cy + sz / 2); ctx.lineTo(cx - sz / 2, cy + sz / 2); } else { ctx.moveTo(cx, cy + sz / 2); ctx.lineTo(cx + sz / 2, cy - sz / 2); ctx.lineTo(cx - sz / 2, cy - sz / 2); } ctx.closePath(); ctx.fill(); };
+    const arrow = (ang, col) => { ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang); ctx.fillStyle = col; const a = sz / 2; ctx.beginPath(); ctx.moveTo(0, -a); ctx.lineTo(a * .85, -a * .05); ctx.lineTo(a * .3, -a * .05); ctx.lineTo(a * .3, a); ctx.lineTo(-a * .3, a); ctx.lineTo(-a * .3, -a * .05); ctx.lineTo(-a * .85, -a * .05); ctx.closePath(); ctx.fill(); ctx.restore(); };
+    const col3 = lv >= top ? ICON_COL.green : lv === 0 ? ICON_COL.red : ICON_COL.amber;
+    switch (ic.set) {
+      case '3traffic': ctx.fillStyle = col3; ctx.beginPath(); ctx.arc(cx, cy, sz / 2, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 1; ctx.stroke(); break;
+      case '3symbols': { ctx.fillStyle = col3; ctx.beginPath(); ctx.arc(cx, cy, sz / 2, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1.2, sz / 8); ctx.beginPath(); const a = sz * .22; if (lv >= top) { ctx.moveTo(cx - a, cy); ctx.lineTo(cx - a * .2, cy + a * .8); ctx.lineTo(cx + a, cy - a * .7); } else if (lv === 0) { ctx.moveTo(cx - a, cy - a); ctx.lineTo(cx + a, cy + a); ctx.moveTo(cx + a, cy - a); ctx.lineTo(cx - a, cy + a); } else { ctx.moveTo(cx, cy - a); ctx.lineTo(cx, cy + a * .3); ctx.moveTo(cx, cy + a * .75); ctx.lineTo(cx, cy + a * .9); } ctx.stroke(); break; }
+      case '3flags': { ctx.strokeStyle = '#555'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(cx - sz * .35, cy - sz / 2); ctx.lineTo(cx - sz * .35, cy + sz / 2); ctx.stroke(); ctx.fillStyle = col3; ctx.beginPath(); ctx.moveTo(cx - sz * .3, cy - sz / 2); ctx.lineTo(cx + sz / 2, cy - sz * .25); ctx.lineTo(cx - sz * .3, cy); ctx.closePath(); ctx.fill(); break; }
+      case '5rating': { const bars = 4; const bw = sz / 5; for (let i = 0; i < bars; i++) { const bh = sz * (i + 1) / bars; ctx.fillStyle = i < lv ? '#2F6FDE' : '#C9CED6'; ctx.fillRect(cx - sz / 2 + i * (bw + bw / 3), cy + sz / 2 - bh, bw, bh); } break; }
+      case '4arrows': { const angs = [Math.PI, Math.PI * .75, Math.PI * .25, 0]; const cols = [ICON_COL.red, ICON_COL.amber, ICON_COL.amber, ICON_COL.green]; arrow(angs[lv] ?? 0, cols[lv] || ICON_COL.grey); break; }
+      default: arrow(lv >= top ? 0 : lv === 0 ? Math.PI : Math.PI / 2, col3);
+    }
+    void tri;
+  }
+  G.drawIcon = (c2, x, y, w, h, ic) => { const o = ctx; ctx = c2; try { drawIcon(x, y, w, h, ic); } finally { ctx = o; } };
   function drawBorders(x, y, w, h, st, s, r, c) {
     const one = (b, x1, y1, x2, y2, horiz) => {
       if (!b) return; const lw = b.style === 'thick' ? 3 : b.style === 'medium' || b.style === 'mediumDashed' ? 2 : 1;
@@ -318,6 +349,7 @@
     const fd = cellValueForDisplay(s, r, c);
     const v = fd ? fd.text : s.value(r, c);
     const cf = s.cf.length ? SU.evalCF(s, r, c, ver) : null; const tb = s.tables.length ? tableStyleAt(s, r, c) : null;
+    if (!fd && G.cellWidget && G.cellWidget(ctx, s, r, c, x, y, w, h, v, st, inView, dpr)) return;
     let fmt = fd ? { text: fd.text } : SU.format(v, st.nf);
     if (fmt.text === '' ) return;
     const isNum = !fd && typeof v === 'number', isErr = !fd && SU.isErr(v), isBool = !fd && typeof v === 'boolean';
@@ -468,8 +500,9 @@
       }
       ctx.restore();
     };
-    drawColHdr(mainCols[0], mainCols[1], hw + f.fw, W - hw - f.fw); if (frCols) drawColHdr(frCols[0], frCols[1], hw, f.fw);
-    drawRowHdr(mainRows[0], mainRows[1], hh + f.fh, H - hh - f.fh); if (frRows) drawRowHdr(frRows[0], frRows[1], hh, f.fh);
+    G._pane = { L: false, T: false }; drawColHdr(mainCols[0], mainCols[1], hw + f.fw, W - hw - f.fw); drawRowHdr(mainRows[0], mainRows[1], hh + f.fh, H - hh - f.fh);
+    G._pane = { L: true, T: true }; if (frCols) drawColHdr(frCols[0], frCols[1], hw, f.fw); if (frRows) drawRowHdr(frRows[0], frRows[1], hh, f.fh);
+    G._pane = null;
     // header borders + corner
     ctx.fillStyle = theme.hdrBg; ctx.fillRect(0, 0, hw, hh);
     const ch = hh - ogh; ctx.fillStyle = theme.hdrLine; ctx.beginPath(); ctx.moveTo(hw - 4, ogh + 5); ctx.lineTo(hw - 4, hh - 4); ctx.lineTo(hw - ch + 5, hh - 4); ctx.closePath(); ctx.fill();
@@ -542,6 +575,7 @@
       if (p.y < y + 2 && r > 0) return { zone: 'rowresize', r: r - 1 };
       return { zone: 'rowhdr', r };
     }
+    { const f = frozen(); if (f.split) { if (f.fr && Math.abs(p.y - (hh + f.fh)) <= 3) return { zone: 'splitbar', axis: 'r' }; if (f.fc && Math.abs(p.x - (hw + f.fw)) <= 3) return { zone: 'splitbar', axis: 'c' }; } }
     const r = G.rowAtY(p.y), c = G.colAtX(p.x);
     // fill handle
     const mr = G.rangeRect(clipRange(s.sel)); const hx = mr.x + mr.w - 1, hy = mr.y + mr.h - 1;
@@ -556,7 +590,7 @@
   function onHover(e) {
     if (G.dragging) return;
     const p = local(e); const h = hitZone(p);
-    scroller.style.cursor = h.zone === 'outline' ? 'pointer' : h.zone === 'colresize' ? 'col-resize' : h.zone === 'rowresize' ? 'row-resize' : h.zone === 'fill' ? 'crosshair' : h.zone === 'colhdr' ? 's-resize' : h.zone === 'rowhdr' ? 'e-resize' : h.zone === 'move' ? 'move' : h.zone === 'filterbtn' ? 'default' : h.zone === 'cell' ? 'cell' : 'default';
+    scroller.style.cursor = h.zone === 'outline' ? 'pointer' : h.zone === 'colresize' ? 'col-resize' : h.zone === 'rowresize' ? 'row-resize' : h.zone === 'fill' ? 'crosshair' : h.zone === 'colhdr' ? 's-resize' : h.zone === 'rowhdr' ? 'e-resize' : h.zone === 'move' ? 'move' : h.zone === 'splitbar' ? (h.axis === 'r' ? 'row-resize' : 'col-resize') : h.zone === 'filterbtn' ? 'default' : h.zone === 'cell' ? 'cell' : 'default';
     if (h.zone === 'cell' || h.zone === 'filterbtn') { const s = S(); const m = s.mergeAt(h.r, h.c); G.onHoverCell && G.onHoverCell(m ? { r: m.r0, c: m.c0 } : { r: h.r, c: h.c }, e); }
     else G.onHoverCell && G.onHoverCell(null);
   }
@@ -592,6 +626,12 @@
     if (h.zone === 'outline') { G.onOutline && G.onOutline(h.o); return; }
     if (h.zone === 'gutter') return;
     if (h.zone === 'filterbtn') { G.onFilterButton && G.onFilterButton(h); return; }
+    if (h.zone === 'splitbar') {
+      if (e.detail > 1) { G.onSplitRemove && G.onSplitRemove(h.axis); return; }
+      const guide = document.createElement('div'); guide.className = 'resize-guide ' + (h.axis === 'r' ? 'h' : 'v'); host.appendChild(guide); let pos = h.axis === 'r' ? p.y : p.x;
+      const upd = (pp) => { pos = h.axis === 'r' ? SU.clamp(pp.y, curHH, scroller.clientHeight - 10) : SU.clamp(pp.x, curHW, scroller.clientWidth - 10); guide.style[h.axis === 'r' ? 'top' : 'left'] = pos + 'px'; };
+      upd(p); G.dragging = { kind: 'split', end: () => { guide.remove(); G.onSplitMove && G.onSplitMove(h.axis, pos); } }; up(upd); return;
+    }
     if (h.zone === 'colresize' || h.zone === 'rowresize') {
       const isCol = h.zone === 'colresize'; const idx = isCol ? h.c : h.r; const start = isCol ? p.x : p.y; const orig = isCol ? s.rawColWidth(idx) : s.rawRowHeight(idx); const z = G.z;
       const guide = document.createElement('div'); guide.className = 'resize-guide ' + (isCol ? 'v' : 'h'); host.appendChild(guide);

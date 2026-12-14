@@ -14,17 +14,19 @@
   function init() {
     wb = new SheetModel.Workbook(); App.wb = wb; window.WB = wb;
     newWorkbook();
-    A.init(wb); Dlg.init(wb); Spark.init(wb); Pivot.init(wb); WhatIf.init(wb); DT.init(wb); Prot.init(wb); Threads.init(wb);
+    A.init(wb); Hist.init(wb); Widgets.init(wb); QA.init(wb); Audit.init(wb); Solver.init(wb); GetData.init(wb); Slicers.init(wb); Sync.init(wb); Dlg.init(wb); Spark.init(wb); Pivot.init(wb); WhatIf.init(wb); DT.init(wb); Prot.init(wb); Threads.init(wb);
     Grid.init(wb, $('#grid-host'));
-    Ed.init(wb); Charts.init(wb);
+    Ed.init(wb); Charts.init(wb); ChartsX.init();
     wb.on((what) => { Grid.render(); App.refreshFormulaBar(); App.refreshStatus(); App.refreshRibbon(); if (what !== 'change') { Grid.updateSpacer(); renderTabs(); Charts.renderSheet(); } refreshUndo(); DT.afterChange(); Threads.render(); App.refreshContext(); Pivot.refreshPane(); });
     Grid.onSelect = () => { hideNote(); App.refreshFormulaBar(); App.refreshStatus(); App.refreshRibbon(); App.refreshValidationUI(); if (A.painter && !Grid.dragging) A.applyPainter(); Charts.selected && Charts.select(null); App.refreshContext(); Pivot.refreshPane(); Threads.render(); };
     Grid.onOutline = (o) => DT.onOutline(o);
     Grid.onFontsLoaded = () => { Charts.onFonts(); App.refreshFormulaBar(); };
     Grid.onSelectionEnd = () => { if (A.painter) A.applyPainter(); };
     Grid.onScroll = () => { Ed.reposition(); App.refreshValidationUI(); hideNote(); persistNotes(); };
-    Grid.afterRender = () => { };
-    Grid.positionObjects = () => Charts.position();
+    Grid.afterRender = () => { QA.position(); };
+    Grid.positionObjects = () => { Charts.position(); Slicers.position(); };
+    Grid.onSplitMove = (axis, pos) => A.moveSplit(axis, pos);
+    Grid.onSplitRemove = (axis) => A.moveSplit(axis, -1);
     Grid.onResize = (axis, idx, size) => A.setSize(axis, idx, size);
     Grid.onAutofit = (axis, idx) => A.autofit(axis, idx);
     Grid.onFill = (src, t) => A.fill(src, t, { ctrl: false });
@@ -35,6 +37,7 @@
     Grid.onFilterButton = (h) => Dlg.filterPopover(h);
     Grid.onHoverCell = onHoverCell;
     Grid.onMouseDownHook = (e, h) => {
+      if (Widgets.mouseDown(e, h)) return true;
       // ctrl+click on links, click on links
       if (h.zone === 'cell' && !Grid.editing && (e.ctrlKey || e.metaKey) === false) {
         const s = wb.active; const lk = s.links.get(key(h.r, h.c)); const hl = !lk && s.isFormula(h.r, h.c) ? (() => { try { return wb.hf.getCellHyperlink(s.a(h.r, h.c)); } catch { return null; } })() : null;
@@ -54,7 +57,7 @@
       ],
       openAccept: '.xlsx,.xls,.csv,.tsv,.ods,.txt',
       onCommand: (cmd, el, ev) => App.cmd(cmd, el, ev),
-      load: async (f) => { hideRecover(); await IO.load(wb, f); await Promise.race([STheme.preloadWorkbook(wb), new Promise(r => setTimeout(r, 1500))]); afterLoad(); },
+      load: async (f) => { hideRecover(); Audit.closeWatch(); Hist.close(); await IO.load(wb, f); await Promise.race([STheme.preloadWorkbook(wb), new Promise(r => setTimeout(r, 1500))]); afterLoad(); },
       save: async (ext) => {
         if (Ed.isEditing()) Ed.commit();
         if (ext === 'csv') return IO.toCSV(wb.active);
@@ -259,7 +262,7 @@
     tog('btn-left', h === 'left'); tog('btn-center', h === 'center'); tog('btn-right', h === 'right');
     tog('btn-vtop', st.v === 'top'); tog('btn-vmiddle', st.v === 'middle'); tog('btn-vbottom', !st.v || st.v === 'bottom');
     tog('btn-merge', !!s.mergeAt(a.r, a.c)); tog('btn-showf', Grid.showFormulas); tog('btn-filter', !!s.filter); tog('btn-protect', s.protected);
-    tog('btn-freeze', s.freeze.r || s.freeze.c); tog('btn-showcomments', App.notesShown); tog('btn-protectwb', !!wb.protectStructure); tog('btn-cmpane', Threads.isOpen());
+    tog('btn-freeze', !s.freeze.split && (s.freeze.r || s.freeze.c)); tog('btn-split', !!s.freeze.split); tog('btn-watch', Audit.isWatchOpen()); tog('btn-changes', Hist.isOpen()); tog('btn-showcomments', App.notesShown); tog('btn-protectwb', !!wb.protectStructure); tog('btn-cmpane', Threads.isOpen());
     const sf = $('#sel-font span'); const fname = st.font || SU.defFont; if (sf.textContent !== fname) { sf.textContent = fname; sf.style.fontFamily = SU.cssFont(fname).replace(/"/g, "'"); }
     const sz = $('#sel-size'); if (document.activeElement !== sz) { const val = String(st.sz || SU.defSize); if (![...sz.options].some(o => o.value === val)) sz.insertAdjacentHTML('beforeend', `<option>${val}</option>`); sz.value = val; }
     const nf = $('#sel-numfmt'); if (document.activeElement !== nf) nf.value = SU.formatId(st.nf);
@@ -278,7 +281,7 @@
   App.refreshValidationUI = () => {
     const s = wb.active; const a = s.active; const dv = s.validationAt(a.r, a.c);
     if (!dvBtn) { dvBtn = document.createElement('button'); dvBtn.className = 'dv-btn'; dvBtn.innerHTML = icon('chevron-down', 12); dvBtn.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); App.openValidationList(); }); Grid.objLayer.parentElement.appendChild(dvBtn); }
-    if (!dv || dv.type !== 'list' || Ed.isEditing()) { dvBtn.style.display = 'none'; } else {
+    if (!dv || dv.type !== 'list' || dv.chips || Ed.isEditing()) { dvBtn.style.display = 'none'; } else {
       const rc = Grid.cellRect(a.r, a.c); dvBtn.style.display = ''; dvBtn.style.left = rc.x + rc.w + 1 + 'px'; dvBtn.style.top = rc.y + rc.h - 18 + 'px';
       if (rc.x + rc.w < Grid.hw() || rc.y < Grid.hh()) dvBtn.style.display = 'none';
     }
@@ -293,7 +296,8 @@
     const s = wb.active; const a = s.active; const dv = s.validationAt(a.r, a.c); if (!dv || dv.type !== 'list') return;
     const items = A.listItems(s, dv); const rc = Grid.cellRect(a.r, a.c); const hr = $('#grid-host').getBoundingClientRect();
     const cur = s.displayText(a.r, a.c);
-    BTS.menu({ x: hr.left + rc.x, y: hr.top + rc.y + rc.h + 1 }, items.length ? items.map(t => ({ label: t, checked: t === cur, action: () => { if (A.protectedCheck()) return; A.enterValue(s, a.r, a.c, t); Grid.focus(); } })) : [{ head: 'No items in the list' }]);
+    const chip = (t) => dv.chips ? { html: `<span class="dv-chip" style="background:${Widgets.chipColor(dv, t)};color:${Widgets.chipColor(dv, t) === '#3D3D3D' ? '#fff' : '#1f2329'}">${SU.esc(t)}</span>` } : {};
+    BTS.menu({ x: hr.left + rc.x, y: hr.top + rc.y + rc.h + 1 }, items.length ? items.map(t => ({ label: t, checked: t === cur, ...chip(t), action: () => { if (A.protectedCheck()) return; A.enterValue(s, a.r, a.c, t); Grid.focus(); } })).concat(dv.chips && cur ? [{ sep: true }, { label: 'Clear', icon: 'eraser', action: () => { if (!A.protectedCheck()) { wb.run('Clear', () => wb.setContents(s, [{ r: a.r, c: a.c, v: null }])); Grid.focus(); } } }] : []) : [{ head: 'No items in the list' }]);
     const pop = document.querySelector('.pop'); if (pop) pop.style.minWidth = Math.max(140, rc.w) + 'px';
   };
 
@@ -339,16 +343,21 @@
     else if (hdrRow) items.push({ label: 'Insert rows', icon: 'between-horizontal-start', action: () => A.insertRows() }, { label: 'Delete rows', icon: 'trash-2', action: () => A.deleteRows() }, { label: 'Clear contents', icon: 'eraser', action: () => A.clear('contents') }, { sep: true }, { label: 'Row height…', icon: 'move-vertical', action: () => Dlg.size('row') }, { label: 'AutoFit height', icon: 'arrow-up-down', action: () => A.autofit('row') }, { label: 'Hide', icon: 'eye-off', action: () => A.setHidden('r', true) }, { label: 'Unhide', icon: 'eye', action: () => A.setHidden('r', false) });
     else {
       items.push({ label: 'Insert…', icon: 'square-plus', action: () => Dlg.insertCells() }, { label: 'Delete…', icon: 'square-minus', action: () => Dlg.deleteCells() }, { label: 'Clear contents', icon: 'eraser', kbd: 'Del', action: () => A.clear('contents') }, { sep: true },
-        { label: 'Sort A to Z', icon: 'arrow-down-a-z', action: () => A.quickSort(false) }, { label: 'Sort Z to A', icon: 'arrow-down-z-a', action: () => A.quickSort(true) }, { label: s.filter ? 'Remove filter' : 'Filter', icon: 'funnel', action: () => A.toggleFilter() }, { sep: true },
+        { label: 'Sort', icon: 'arrow-up-down', action: () => BTS.menu({ x: e.clientX, y: e.clientY }, [{ label: 'Sort A to Z', icon: 'arrow-down-a-z', action: () => A.quickSort(false) }, { label: 'Sort Z to A', icon: 'arrow-down-z-a', action: () => A.quickSort(true) }, { label: 'Put selected cell colour on top', icon: 'paint-bucket', action: () => A.sortColorTop('fill') }, { label: 'Put selected font colour on top', icon: 'baseline', action: () => A.sortColorTop('font') }, { label: 'Custom sort…', icon: 'arrow-up-down', action: () => Dlg.sort() }]) },
+        { label: 'Filter', icon: 'funnel', action: () => BTS.menu({ x: e.clientX, y: e.clientY }, [{ label: 'Filter by selected cell’s value', icon: 'funnel', action: () => A.filterBySelected('value') }, { label: 'Filter by selected cell’s colour', icon: 'paint-bucket', action: () => A.filterBySelected('fill') }, { label: 'Filter by selected cell’s font colour', icon: 'baseline', action: () => A.filterBySelected('font') }, { sep: true }, { label: s.filter ? 'Remove filter' : 'Turn on filter', icon: 'funnel-x', action: () => A.toggleFilter() }, { label: 'Clear filter', icon: 'eraser', disabled: !s.filter, action: () => A.clearFilters() }]) },
+        { label: 'Quick Analysis', icon: 'sparkles', kbd: 'Ctrl+Q', action: () => QA.open({ x: e.clientX, y: e.clientY }) }, { sep: true },
         { label: s.threads.has(k) ? 'Reply to comment' : 'New comment', icon: 'message-square-plus', kbd: 'Ctrl+Alt+M', action: () => Threads.newComment() }, ...(s.threads.has(k) ? [{ label: 'Delete comment', icon: 'message-square-x', action: () => Threads.deleteAtActive() }] : []),
         { label: hasNote ? 'Edit note' : 'New note', icon: 'sticky-note', action: () => Dlg.note() }, ...(hasNote ? [{ label: 'Delete note', icon: 'eraser', action: () => App.cmd('comment-delete') }] : []),
         { label: 'Format cells…', icon: 'paintbrush', kbd: 'Ctrl+1', action: () => Dlg.formatCells() },
         ...(s.validationAt(s.active.r, s.active.c)?.type === 'list' ? [{ label: 'Pick from drop-down list', icon: 'list', kbd: 'Alt+↓', action: () => App.openValidationList() }] : []),
+        { label: 'Show edit history', icon: 'history', action: () => Hist.cellPopover() },
+        ...(s.style(s.active.r, s.active.c).chk ? [{ label: 'Remove checkbox', icon: 'square-x', action: () => Widgets.removeCheckbox() }] : []),
+        { label: 'Add watch', icon: 'eye', action: () => { Audit.addWatch(s, A.eff(s.sel)); Audit.openWatch(); } },
         { label: 'Define name…', icon: 'tag', action: () => Dlg.defineName() },
         { label: hasLink ? 'Edit link…' : 'Link…', icon: 'link', kbd: 'Ctrl+K', action: () => Dlg.hyperlink() }, ...(hasLink ? [{ label: 'Open link', icon: 'external-link', action: () => Dlg.followLink(s.links.get(k)) }] : []));
-      if (t) items.push({ sep: true }, { head: 'Table: ' + t.name }, { label: t.total ? 'Remove total row' : 'Add total row', icon: 'sigma', action: () => A.toggleTotalRow(t) }, { label: 'Summarize with PivotTable…', icon: 'table-properties', action: () => Pivot.createDialog(t) }, { label: 'Convert to range', icon: 'table-2', action: () => A.convertTableToRange(t) });
+      if (t) items.push({ sep: true }, { head: 'Table: ' + t.name }, { label: 'Insert slicer…', icon: 'square-mouse-pointer', action: () => Slicers.insertDialog() }, { label: t.total ? 'Remove total row' : 'Add total row', icon: 'sigma', action: () => A.toggleTotalRow(t) }, { label: 'Summarize with PivotTable…', icon: 'table-properties', action: () => Pivot.createDialog(t) }, { label: 'Convert to range', icon: 'table-2', action: () => A.convertTableToRange(t) });
       const pv = Pivot.at(s, s.active.r, s.active.c);
-      if (pv) items.splice(0, items.length, { head: 'PivotTable: ' + pv.name }, { label: 'Copy', icon: 'copy', kbd: 'Ctrl+C', action: () => A.cutCopyCmd(false) }, { label: 'Refresh', icon: 'refresh-cw', action: () => Pivot.refresh(s, pv) }, { label: 'Show field list', icon: 'panel-right', action: () => { Pivot.paneClosed = false; Pivot.refreshPane(); } }, { label: 'Value field settings…', icon: 'settings-2', disabled: !pv.values.length, action: () => Pivot.valueSettings(s, pv, Math.max(0, Math.min(pv.values.length - 1, (s.active.c - pv.out.c0 - Math.max(pv.rows.length, 1)) % Math.max(1, pv.values.length)))) }, { label: 'PivotTable options…', icon: 'settings-2', action: () => Pivot.options() }, { label: 'PivotChart', icon: 'chart-column-big', action: () => Pivot.createChart() }, { sep: true }, { label: 'Delete PivotTable', icon: 'trash-2', action: () => Pivot.remove(pv) });
+      if (pv) items.splice(0, items.length, { head: 'PivotTable: ' + pv.name }, { label: 'Copy', icon: 'copy', kbd: 'Ctrl+C', action: () => A.cutCopyCmd(false) }, { label: 'Refresh', icon: 'refresh-cw', action: () => Pivot.refresh(s, pv) }, { label: 'Show field list', icon: 'panel-right', action: () => { Pivot.paneClosed = false; Pivot.refreshPane(); } }, { label: 'Value field settings…', icon: 'settings-2', disabled: !pv.values.length, action: () => Pivot.valueSettings(s, pv, Math.max(0, Math.min(pv.values.length - 1, (s.active.c - pv.out.c0 - Math.max(pv.rows.length, 1)) % Math.max(1, pv.values.length)))) }, { label: 'PivotTable options…', icon: 'settings-2', action: () => Pivot.options() }, { label: 'PivotChart', icon: 'chart-column-big', action: () => Pivot.createChart() }, { label: 'Insert slicer…', icon: 'square-mouse-pointer', action: () => Slicers.insertDialog() }, { sep: true }, { label: 'Delete PivotTable', icon: 'trash-2', action: () => Pivot.remove(pv) });
       if (Grid.sparkAt(s, s.active.r, s.active.c)) items.push({ sep: true }, { label: 'Clear sparklines', icon: 'eraser', action: () => Spark.clear(false) }, { label: 'Edit sparkline data…', icon: 'table-2', action: () => Spark.editData() });
     }
     BTS.menu({ x: e.clientX, y: e.clientY }, items);
@@ -549,7 +558,7 @@
       case 'fill-down': return A.fillDir('down');
       case 'fill-right': return A.fillDir('right');
       case 'clear-menu': return BTS.menu(anchor, [{ label: 'Clear all', icon: 'eraser', action: () => A.clear('all') }, { label: 'Clear formats', icon: 'remove-formatting', action: () => A.clear('formats') }, { label: 'Clear contents', icon: 'delete', kbd: 'Del', action: () => A.clear('contents') }, { label: 'Clear notes', icon: 'message-square-x', action: () => A.clear('comments') }, { label: 'Clear hyperlinks', icon: 'unlink', action: () => A.clear('links') }]);
-      case 'sort-menu': return BTS.menu(anchor, [{ label: 'Sort A to Z', icon: 'arrow-down-a-z', action: () => A.quickSort(false) }, { label: 'Sort Z to A', icon: 'arrow-down-z-a', action: () => A.quickSort(true) }, { label: 'Custom sort…', icon: 'arrow-up-down', action: () => Dlg.sort() }, { sep: true }, { label: 'Filter', icon: 'funnel', checked: !!s.filter, kbd: 'Ctrl+Shift+L', action: () => A.toggleFilter() }, { label: 'Clear filter', icon: 'funnel-x', disabled: !s.filter, action: () => A.clearFilters() }, { label: 'Reapply', icon: 'refresh-ccw', disabled: !s.filter, action: () => A.reapplyFilter() }]);
+      case 'sort-menu': return BTS.menu(anchor, [{ label: 'Sort A to Z', icon: 'arrow-down-a-z', action: () => A.quickSort(false) }, { label: 'Sort Z to A', icon: 'arrow-down-z-a', action: () => A.quickSort(true) }, { label: 'Custom sort…', icon: 'arrow-up-down', action: () => Dlg.sort() }, { sep: true }, { label: 'Filter', icon: 'funnel', checked: !!s.filter, kbd: 'Ctrl+Shift+L', action: () => A.toggleFilter() }, { label: 'Clear filter', icon: 'funnel-x', disabled: !s.filter, action: () => A.clearFilters() }, { label: 'Reapply', icon: 'refresh-ccw', disabled: !s.filter, action: () => A.reapplyFilter() }, { sep: true }, { label: 'Filter by selected cell’s value', icon: 'funnel', action: () => A.filterBySelected('value') }, { label: 'Filter by selected cell’s colour', icon: 'paint-bucket', action: () => A.filterBySelected('fill') }, { label: 'Put selected cell colour on top', icon: 'palette', action: () => A.sortColorTop('fill') }]);
       case 'find-menu': return BTS.menu(anchor, [{ label: 'Find…', icon: 'search', kbd: 'Ctrl+F', action: () => Dlg.find(false) }, { label: 'Replace…', icon: 'replace', kbd: 'Ctrl+H', action: () => Dlg.find(true) }, { label: 'Go to…', icon: 'locate', kbd: 'Ctrl+G', action: () => Dlg.goto() }, { sep: true }, { label: 'Select formulas', icon: 'square-function', action: () => { s.sel = { r0: 0, c0: 0, ...s.usedRange() }; Grid.notify(); Dlg.goto; App.cmd('goto-formulas'); } }, { label: 'Select notes', icon: 'message-square', action: () => App.cmd('goto-notes') }]);
       case 'goto-formulas': case 'goto-notes': { const hits = []; const u = s.usedRange(); for (let r = 0; r <= u.r1; r++) for (let c = 0; c <= u.c1; c++) if (cmd === 'goto-formulas' ? s.isFormula(r, c) : s.comments.has(key(r, c))) hits.push({ r0: r, c0: c, r1: r, c1: c }); if (!hits.length) { BTS.toast('No cells were found.', { error: true }); return; } s.extraSel = hits.slice(0, -1); s.sel = hits[hits.length - 1]; s.active = { r: s.sel.r0, c: s.sel.c0 }; Grid.notify(); return; }
       case 'find': return Dlg.find(false);
@@ -563,9 +572,31 @@
       case 'chart-column': case 'chart-bar': case 'chart-line': case 'chart-pie': case 'chart-doughnut': case 'chart-area': case 'chart-scatter':
       case 'chart-bubble': case 'chart-combo': case 'chart-radar': case 'chart-waterfall': case 'chart-histogram':
       case 'chart-stackedColumn': case 'chart-stackedColumn100': case 'chart-stackedBar': case 'chart-stackedBar100':
+      case 'chart-treemap': case 'chart-sunburst': case 'chart-funnel': case 'chart-boxWhisker':
         if (Charts.selected && Charts.find(Charts.selected)?.kind === 'chart' && BTS.activeTab === 'chart') return Charts.update({ type: cmd.slice(6) }); return Charts.create(cmd.slice(6));
       case 'spark-line': case 'spark-column': case 'spark-winloss': return Spark.dialog(cmd.slice(6));
       case 'pivot-insert': return Pivot.createDialog();
+      /* 1.4 */
+      case 'slicer-insert': return Slicers.insertDialog();
+      case 'checkbox-insert': return Widgets.insertCheckbox();
+      case 'checkbox-remove': return Widgets.removeCheckbox();
+      case 'quick-analysis': return QA.open();
+      case 'chart-recommended': { const list = QA.recommended(); if (!list.length) { BTS.toast('Select the data you want to chart first.', { error: true }); return; } return BTS.menu(anchor, [{ head: 'Recommended for your data' }, ...list.map(k => { const t = Charts.TYPES.find(x => x[0] === k); return { label: t[1], icon: t[2], action: () => Charts.create(k) }; })]); }
+      case 'chart-hier-menu': return chartMenu(anchor, ['treemap', 'sunburst']);
+      case 'watch-window': return Audit.toggleWatch();
+      case 'evaluate-formula': return Audit.evaluateDialog();
+      case 'split': return A.toggleSplit();
+      case 'changes-pane': return Hist.toggle();
+      case 'changes-close': return Hist.close();
+      case 'cell-history': return Hist.cellPopover();
+      case 'solver': return Solver.dialog();
+      case 'getdata-menu': return BTS.menu(anchor, [{ head: 'From file' }, { label: 'From Text/CSV…', icon: 'file-text', action: () => GetData.start('csv') }, { label: 'From JSON…', icon: 'braces', action: () => GetData.start('json') }, { label: 'From XML…', icon: 'file-code', action: () => GetData.start('xml') }, { label: 'From Workbook…', icon: 'file-spreadsheet', action: () => GetData.start('book') }, { sep: true }, { label: 'Queries & Connections…', icon: 'database', action: () => GetData.manager() }]);
+      case 'getdata-csv': return GetData.start('csv');
+      case 'queries': return GetData.manager();
+      case 'refresh-all': { const n = await GetData.refreshAll(true); Pivot.refreshAll(!!n); if (n) BTS.toast(`Refreshed ${n} quer${n === 1 ? 'y' : 'ies'} and the PivotTables`); return; }
+      case 'filter-by-value': return A.filterBySelected('value');
+      case 'filter-by-color': return A.filterBySelected('fill');
+      case 'sort-color-top': return A.sortColorTop('fill');
       case 'comment-new': return Threads.newComment();
       case 'comments-pane': return Threads.toggle();
       case 'comments-pane-close': return Threads.close();
@@ -683,8 +714,8 @@
       case 'view-fbar': document.body.classList.toggle('no-fbar', !(el ? el.checked : document.body.classList.contains('no-fbar'))); return;
       case 'zoom-dialog': return Dlg.zoom();
       case 'zoom-sel': { const g = A.eff(s.sel); const w = (s.colLeft(g.c1 + 1) - s.colLeft(g.c0)), h = (s.rowTop(g.r1 + 1) - s.rowTop(g.r0)); const z = Math.floor(Math.min((Grid.scroller.clientWidth - 60) / w, (Grid.scroller.clientHeight - 40) / h) * 100); BTS.setZoom(SU.clamp(z, 25, 400)); Grid.scroller.scrollLeft = s.colLeft(g.c0) * Grid.z; Grid.scroller.scrollTop = s.rowTop(g.r0) * Grid.z; return; }
-      case 'new-window': return BTS.newWindow();
-      case 'freeze-menu': return BTS.menu(anchor, [{ label: s.freeze.r || s.freeze.c ? 'Unfreeze panes' : 'Freeze panes (at selection)', icon: 'snowflake', action: () => A.freeze(s.freeze.r || s.freeze.c ? 'none' : 'cell') }, { label: 'Freeze top row', icon: 'panel-top', action: () => A.freeze('row') }, { label: 'Freeze first column', icon: 'panel-left', action: () => A.freeze('col') }]);
+      case 'new-window': return Sync.newWindow();
+      case 'freeze-menu': return BTS.menu(anchor, [{ label: s.freeze.r || s.freeze.c || s.freeze.split ? 'Unfreeze panes' : 'Freeze panes (at selection)', icon: 'snowflake', action: () => A.freeze(s.freeze.r || s.freeze.c || s.freeze.split ? 'none' : 'cell') }, { label: 'Freeze top row', icon: 'panel-top', action: () => A.freeze('row') }, { label: 'Freeze first column', icon: 'panel-left', action: () => A.freeze('col') }]);
       /* sheets */
       case 'sheet-add': { const ns = wb.run('Insert sheet', () => wb.addSheet(null, wb.activeIndex + 1)); renderTabs(); App.switchSheet(wb.sheets.indexOf(ns)); return; }
       case 'sheet-dup': { const ns = wb.run('Duplicate sheet', () => wb.duplicateSheet(s)); renderTabs(); App.switchSheet(wb.sheets.indexOf(ns)); return; }
@@ -713,6 +744,7 @@
     const s = wb.active; if (!s) return; const a = s.active; const chartSel = !!Charts.selected;
     const t = !chartSel && s.tableAt(a.r, a.c), pv = !chartSel && Pivot.at(s, a.r, a.c), sp = !chartSel && Grid.sparkAt(s, a.r, a.c);
     const show = (id, on, tab) => { const b = document.getElementById(id); const was = !b.classList.contains('hidden'); b.classList.toggle('hidden', !on); if (!on && was && BTS.activeTab === tab) BTS.showTab('home'); };
+    if (Slicers.selected && !(s.slicers || []).some(x => x.id === Slicers.selected)) Slicers.selected = null;
     show('tab-table', !!t, 'table'); show('tab-pivot', !!pv, 'pivot'); show('tab-spark', !!sp, 'spark');
     if (t) {
       const ni = $('#tbl-name'); if (document.activeElement !== ni) ni.value = t.name;

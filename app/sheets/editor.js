@@ -389,7 +389,7 @@
       case 'F4': e.preventDefault(); A.repeatLast(); return;
       case 'F9': e.preventDefault(); App.cmd('recalc'); return;
       case 'F11': if (e.shiftKey) { e.preventDefault(); App.cmd('sheet-add'); } return;
-      case 'Delete': e.preventDefault(); A.clear('contents'); return;
+      case 'Delete': e.preventDefault(); if (Widgets.onDelete()) return; A.clear('contents'); return;
       case 'Backspace': e.preventDefault(); if (!A.protectedCheck()) Ed.start('', 'enter'); return;
       case 'Escape': if (Grid.copyRange) { Grid.copyRange = null; Grid.render(); } A.cancelPainter(); return;
       case 'Home': e.preventDefault(); if (mod) { const fr = s.freeze; A.moveTo(fr.r, fr.c, e.shiftKey); } else A.moveTo(s.active.r, s.freeze.c && s.active.c >= s.freeze.c ? s.freeze.c : 0, e.shiftKey); return;
@@ -401,14 +401,14 @@
         const n = Grid.pageRows(); const cur = e.shiftKey ? A.selEnd() : s.active; const r = SU.clamp(cur.r + d * n, 0, SU.MAXR - 1);
         Grid.scroller.scrollTop += d * n * SU.DEF_H * Grid.z; A.moveTo(r, cur.c, e.shiftKey); return;
       }
-      case ' ': if (mod && e.shiftKey) { e.preventDefault(); Grid.selectAll(); return; } if (mod) { e.preventDefault(); Grid.selectCols(s.sel.c0, s.sel.c1, s.active.c); return; } if (e.shiftKey) { e.preventDefault(); Grid.selectRows(s.sel.r0, s.sel.r1, s.active.r); return; } break;
+      case ' ': if (!mod && !e.shiftKey && !e.altKey && Widgets.toggle()) { e.preventDefault(); return; } if (mod && e.shiftKey) { e.preventDefault(); Grid.selectAll(); return; } if (mod) { e.preventDefault(); Grid.selectCols(s.sel.c0, s.sel.c1, s.active.c); return; } if (e.shiftKey) { e.preventDefault(); Grid.selectRows(s.sel.r0, s.sel.r1, s.active.r); return; } break;
       case 'ContextMenu': e.preventDefault(); { const rc = Grid.cellRect(s.active.r, s.active.c); const hr = $('#grid-host').getBoundingClientRect(); App.contextMenu({ zone: 'cell', r: s.active.r, c: s.active.c }, { clientX: hr.left + rc.x + rc.w / 2, clientY: hr.top + rc.y + rc.h / 2 }); } return;
     }
     if (mod) {
       const lk = k.toLowerCase();
       const map = {
         z: 'undo', y: 'redo', b: 'bold', i: 'italic', u: 'underline', '5': 'strike', f: 'find', h: 'replace', g: 'goto', k: 'hyperlink',
-        d: 'fill-down', r: 'fill-right', '`': 'show-formulas', '~': 'show-formulas', e: 'flash-fill', '1': 'format-cells', '9': 'hide-rows', '0': 'hide-cols', l: null, t: 'format-table',
+        d: 'fill-down', r: 'fill-right', '`': 'show-formulas', '~': 'show-formulas', e: 'flash-fill', '1': 'format-cells', '9': 'hide-rows', '0': 'hide-cols', l: null, t: 'format-table', q: 'quick-analysis',
       };
       if (e.shiftKey) {
         if (lk === 'l') { e.preventDefault(); App.cmd('filter'); return; }
