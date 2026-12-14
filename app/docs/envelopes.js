@@ -43,14 +43,15 @@
     const ret = o.omitReturn ? '' : fill(o.ret || '', rec); const del = fill(o.del || '', rec);
     const retLines = ret ? ret.split('\n').length : 0; const lineIn = (o.font || 12) * 1.2 / 72;
     const top = Math.max(0.15, H * 0.42 - 0.4 - retLines * lineIn * 0.85); const left = Math.max(0.2, W * 0.4 - 0.5);
-    const delP = linesHTML(del || ' ', o.font || 12).replace(/<p class="nospace" style="/g, `<p class="nospace" style="margin-left:${left.toFixed(2)}in;`).replace(`margin-left:${left.toFixed(2)}in;`, `margin-left:${left.toFixed(2)}in;margin-top:${top.toFixed(2)}in;`);
+    const dl = String(del || ' ').replace(/\r/g, '').split('\n'); while (dl.length > 1 && !dl[dl.length - 1].trim()) dl.pop();
+    const delP = dl.map((l, i) => `<p style="margin:${i ? 0 : top.toFixed(2) + 'in'} 0 0 ${left.toFixed(2)}in;line-height:1.15;font-size:${o.font || 12}pt">${l.trim() ? esc(l) : '<br>'}</p>`).join('');
     return (ret ? linesHTML(ret, Math.max(8, (o.font || 12) - 2)) : '<p class="nospace"><br></p>') + delP;
   };
   D.envelopePage = (o) => ({ size: o.size || 'DL', orient: 'landscape', m: { t: 0.4, b: 0.35, l: 0.45, r: 0.35 }, hdrDist: 0.3, ftrDist: 0.3 });
   D.labelPage = (s, paper = 'A4') => {
     const ph = (D.PAPER[paper] || D.PAPER.A4).h * 25.4, pw = (D.PAPER[paper] || D.PAPER.A4).w * 25.4;
     const total = (s.rows - 1) * s.vp + s.h, width = (s.cols - 1) * s.hp + s.w;
-    const b = Math.max(1, ph - s.top - total - 0.8), r = Math.max(1, pw - s.left - width - 0.6);
+    const b = Math.max(1, ph - s.top - total - 5.5), r = Math.max(1, pw - s.left - width - 0.6);
     return { size: paper, orient: 'portrait', m: { t: s.top * MM, b: b * MM, l: s.left * MM, r: r * MM }, hdrDist: 0.2, ftrDist: 0.2 };
   };
   D.labelsHTML = (s, texts, font, align) => {
@@ -101,7 +102,7 @@
     const o = { size: st.size || 'DL', del: sel || st.del || '', ret: st.ret ?? (BTS.userName || ''), omitReturn: !!st.omitReturn, font: st.font || 12, merge: hasRec && !!st.merge };
     const body = document.createElement('div'); body.className = 'env-dlg';
     body.innerHTML = `<div class="env-form">
-        <div class="field"><label>Delivery address ${fieldPicker('env-del')}</label><textarea id="env-del" placeholder="Name&#10;Street&#10;City, PIN">${esc(o.del)}</textarea></div>
+        <div class="field"><label>Delivery address</label><textarea id="env-del" placeholder="Name&#10;Street&#10;City, PIN">${esc(o.del)}</textarea>${fieldPicker('env-del')}</div>
         <div class="field"><label>Return address <label class="check" style="display:inline-flex;margin-left:10px;font-weight:400"><input type="checkbox" id="env-omit" ${o.omitReturn ? 'checked' : ''}> Omit</label></label><textarea id="env-ret" placeholder="Your name and address">${esc(o.ret)}</textarea></div>
         <div class="dlg-grid"><div class="field"><label>Envelope size</label><select id="env-size">${ENVS.map(k => `<option value="${k}" ${k === o.size ? 'selected' : ''}>${esc(D.PAPER[k].label)} (${esc(D.PAPER[k].note)})</option>`).join('')}</select></div><div class="field"><label>Address font size</label><select id="env-font">${[10, 11, 12, 14, 16].map(n => `<option ${n === o.font ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
         <label class="check ${hasRec ? '' : 'disabled'}"><input type="checkbox" id="env-merge" ${o.merge ? 'checked' : ''} ${hasRec ? '' : 'disabled'}> One envelope for each recipient${hasRec ? ` (${recipients().length}) — use «Field» names in the address` : ' (choose recipients on the Mailings tab first)'}</label>
@@ -133,7 +134,7 @@
     const body = document.createElement('div'); body.className = 'env-dlg lbl-dlg';
     const num = (id, label, v, step = 0.1) => `<div class="field"><label>${label}</label><input id="${id}" type="number" step="${step}" min="0" value="${v}"></div>`;
     body.innerHTML = `<div class="env-form">
-        <div class="field"><label>Label text ${fieldPicker('lb-text')}</label><textarea id="lb-text" placeholder="Name&#10;Address">${esc(sel || st.text || '')}</textarea></div>
+        <div class="field"><label>Label text</label><textarea id="lb-text" placeholder="Name&#10;Address">${esc(sel || st.text || '')}</textarea>${fieldPicker('lb-text')}</div>
         <div class="field"><label>Label sheet</label><select id="lb-sheet">${SHEETS.map(s => `<option value="${s.id}" ${s.id === (st.sheet || 'a4-21') ? 'selected' : ''}>A4 · ${esc(s.name)} (like ${s.ex})</option>`).join('')}<option value="custom" ${st.sheet === 'custom' ? 'selected' : ''}>Custom sheet…</option></select></div>
         <div class="lbl-custom" id="lb-custom"><div class="dlg-grid lbl-grid">${num('lc-cols', 'Across', cs.cols, 1)}${num('lc-rows', 'Down', cs.rows, 1)}${num('lc-w', 'Label width (mm)', cs.w)}${num('lc-h', 'Label height (mm)', cs.h)}${num('lc-top', 'Top margin (mm)', cs.top)}${num('lc-left', 'Side margin (mm)', cs.left)}${num('lc-hp', 'Horizontal pitch (mm)', cs.hp)}${num('lc-vp', 'Vertical pitch (mm)', cs.vp)}<div class="field"><label>Paper</label><select id="lc-paper"><option ${cs.paper === 'A4' ? 'selected' : ''}>A4</option><option ${cs.paper === 'Letter' ? 'selected' : ''}>Letter</option></select></div></div><div class="hint">Pitch = distance from the start of one label to the start of the next.</div></div>
         <div class="field"><label>Print</label>
