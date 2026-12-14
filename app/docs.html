@@ -35,6 +35,13 @@
 <script src="docs/indian.js" defer></script>
 <script src="docs/smartart.js" defer></script>
 <script src="docs/templates.js" defer></script>
+<script src="docs/fields.js" defer></script>
+<script src="docs/forms.js" defer></script>
+<script src="docs/docx-fields.js" defer></script>
+<script src="docs/outline.js" defer></script>
+<script src="docs/compare.js" defer></script>
+<script src="docs/thesaurus.js" defer></script>
+<script src="docs/envelopes.js" defer></script>
 <script src="docs/app.js" defer></script>
 </head>
 <body data-app="docs">
@@ -50,6 +57,7 @@
   <button data-tab="view">View</button>
   <button data-tab="table" class="contextual hidden" id="tab-table">Table</button>
   <button data-tab="picture" class="contextual hidden" id="tab-picture">Picture</button>
+  <button data-tab="outlining" class="contextual hidden" id="tab-outlining">Outlining</button>
   <span class="spacer"></span>
   <div class="rt-right">
     <button data-cmd="comments-toggle" id="rt-comments" title="Show comments"><span data-icon="message-square"></span><span>Comments</span></button>
@@ -153,6 +161,10 @@
     </div><div class="rgroup-label">Illustrations</div></div>
     <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg" data-cmd="link" data-icon="link" title="Insert link (Ctrl+K)"><span>Link</span></button>
+      <div class="rstack">
+        <button class="rb md" data-cmd="bookmark" data-icon="bookmark" title="Bookmark — name a place in the document to link or refer to (Ctrl+Shift+F5)"><span>Bookmark</span></button>
+        <button class="rb md" data-cmd="xref" data-icon="link-2" title="Cross-reference — refer to a heading, bookmark, figure, table or note (“see Figure 2 on page 5”)"><span>Cross-reference</span></button>
+      </div>
       <button class="rb lg" data-cmd="comment-new" data-icon="message-square-plus" title="New comment"><span>Comment</span></button>
     </div><div class="rgroup-label">Links &amp; comments</div></div>
     <div class="rgroup"><div class="rgroup-body"><div class="rstack">
@@ -172,6 +184,19 @@
       <button class="rb lg" data-cmd="equation" data-icon="sigma" title="Insert an equation"><span>Equation</span></button>
       <button class="rb lg" data-cmd="symbol" data-icon="omega" title="Insert a symbol (₹, ©, °, Greek…)"><span>Symbol</span></button>
     </div><div class="rgroup-label">Symbols</div></div>
+    <div class="rgroup"><div class="rgroup-body">
+      <button class="rb lg split" data-cmd="form-control-menu" data-icon="square-check" title="Form control — check box, drop-down list, date picker or text field people can fill in"><span>Form control <svg class="ic caret" viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg></span></button>
+      <div class="rstack">
+        <button class="rb md" data-cmd="ctl-check" data-icon="square-check" title="Insert a check box (click it to tick)"><span>Check box</span></button>
+        <button class="rb md" data-cmd="ctl-drop" data-icon="list-chevrons-up-down" title="Insert a drop-down list"><span>Drop-down</span></button>
+        <button class="rb md" data-cmd="ctl-date" data-icon="calendar-days" title="Insert a date picker"><span>Date picker</span></button>
+      </div>
+      <div class="rstack">
+        <button class="rb md" data-cmd="ctl-text" data-icon="text-cursor-input" title="Insert a plain text field"><span>Text field</span></button>
+        <button class="rb md" data-cmd="ctl-props" data-icon="settings-2" title="Properties of the selected form control"><span>Properties</span></button>
+        <button class="rb md" data-cmd="restrict-forms" data-icon="lock" title="Restrict editing to filling in forms"><span>Restrict to forms</span></button>
+      </div>
+    </div><div class="rgroup-label">Forms</div></div>
   </section>
 
   <!-- ================= DESIGN ================= -->
@@ -210,6 +235,7 @@
       <button class="rb lg" data-cmd="size-page-menu" data-icon="file-text" title="Paper size"><span>Size</span></button>
       <button class="rb lg" data-cmd="columns-menu" data-icon="columns-2" title="Columns"><span>Columns</span></button>
       <button class="rb lg" data-cmd="breaks-menu" data-icon="square-split-vertical" title="Breaks"><span>Breaks</span></button>
+      <button class="rb lg" data-cmd="line-numbers-menu" id="btn-ln" data-icon="list-ordered" title="Line numbers — number the lines in the margin (continuous, restart each page, or suppress for a paragraph)"><span>Line numbers</span></button>
     </div><div class="rgroup-label">Page setup</div></div>
     <div class="rgroup"><div class="rgroup-body"><div class="rcol layout-fields">
       <div class="lf-head">Indent</div>
@@ -237,7 +263,9 @@
     <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg" data-cmd="footnote" data-icon="footprints" title="Insert footnote"><span>Insert footnote</span></button>
       <div class="rstack">
+        <button class="rb md" data-cmd="endnote" data-icon="notebook-pen" title="Insert endnote — a note collected at the end of the document (Ctrl+Alt+D)"><span>Insert endnote</span></button>
         <button class="rb md" data-cmd="footnote-next" data-icon="arrow-down-to-line" title="Go to next footnote"><span>Next footnote</span></button>
+        <button class="rb md" data-cmd="convert-notes" data-icon="arrow-left-right" title="Convert footnotes to endnotes, or endnotes to footnotes"><span>Convert notes</span></button>
       </div>
     </div><div class="rgroup-label">Footnotes</div></div>
     <div class="rgroup"><div class="rgroup-body">
@@ -252,13 +280,25 @@
       <button class="rb lg" data-cmd="caption" data-icon="captions" title="Insert caption (Figure, Table or Equation, numbered automatically)"><span>Insert caption</span></button>
       <div class="rstack">
         <button class="rb md" data-cmd="insert-tof" data-icon="images" title="Insert table of figures (list of figures or tables)"><span>Table of figures</span></button>
-        <button class="rb md" data-cmd="update-fields" data-icon="refresh-ccw" title="Update fields — caption numbers, contents, figures, citations (F9)"><span>Update fields</span></button>
+        <button class="rb md" data-cmd="xref" data-icon="link-2" title="Cross-reference — refer to a heading, bookmark, figure, table or note"><span>Cross-reference</span></button>
+        <button class="rb md" data-cmd="update-fields" data-icon="refresh-ccw" title="Update fields — caption numbers, contents, cross-references, index, citations (F9)"><span>Update fields</span></button>
       </div>
     </div><div class="rgroup-label">Captions</div></div>
+    <div class="rgroup"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="mark-entry" data-icon="list-plus" title="Mark entry — add the selected text to the index (Alt+Shift+X)"><span>Mark entry</span></button>
+      <div class="rstack">
+        <button class="rb md" data-cmd="insert-index" data-icon="list-ordered" title="Insert index — an alphabetical list of marked entries with page numbers"><span>Insert index</span></button>
+        <button class="rb md" data-cmd="update-index" data-icon="refresh-cw" title="Update index"><span>Update index</span></button>
+      </div>
+    </div><div class="rgroup-label">Index</div></div>
   </section>
 
   <!-- ================= MAILINGS ================= -->
   <section class="ribbon-panel" data-panel="mailings">
+    <div class="rgroup"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="envelopes" data-icon="mail" title="Envelopes — print an address on a DL, C5, C6 or #10 envelope"><span>Envelopes</span></button>
+      <button class="rb lg" data-cmd="labels" data-icon="sticker" title="Labels — address labels on A4 label sheets (2 to 65 per sheet) or a custom sheet"><span>Labels</span></button>
+    </div><div class="rgroup-label">Create</div></div>
     <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg" data-cmd="mm-recipients" data-icon="users" title="Select recipients — use a CSV or Excel list, or type one"><span>Select recipients</span></button>
       <button class="rb lg" data-cmd="mm-edit-list" data-icon="list-checks" title="Edit recipient list — choose who is included"><span>Edit recipient list</span></button>
@@ -289,6 +329,7 @@
   <section class="ribbon-panel" data-panel="review">
     <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg on" data-cmd="spelling" id="btn-spell" data-icon="spell-check" title="Show spelling mistakes"><span>Spelling</span></button>
+      <button class="rb lg" data-cmd="thesaurus" id="btn-thes" data-icon="book-a" title="Thesaurus — words with a similar meaning (Shift+F7)"><span>Thesaurus</span></button>
       <button class="rb lg" data-cmd="word-count" data-icon="book-open-check" title="Word count, reading time and readability"><span>Word count</span></button>
     </div><div class="rgroup-label">Proofing</div></div>
     <div class="rgroup"><div class="rgroup-body">
@@ -333,6 +374,9 @@
       </div>
     </div><div class="rgroup-label">Changes</div></div>
     <div class="rgroup"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="compare" data-icon="git-compare" title="Compare two versions of a document — the differences show as tracked changes"><span>Compare</span></button>
+    </div><div class="rgroup-label">Compare</div></div>
+    <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg" data-cmd="restrict-editing" id="btn-restrict" data-icon="lock" title="Restrict editing — make the document read-only"><span>Restrict editing</span></button>
       <button class="rb lg" data-cmd="mark-final" id="btn-final" data-icon="badge-check" title="Mark as final — discourage further editing"><span>Mark as final</span></button>
     </div><div class="rgroup-label">Protect</div></div>
@@ -341,15 +385,21 @@
   <!-- ================= VIEW ================= -->
   <section class="ribbon-panel" data-panel="view">
     <div class="rgroup"><div class="rgroup-body">
-      <button class="rb lg on" data-cmd="print-layout" data-icon="file-text" title="Print layout"><span>Print layout</span></button>
+      <button class="rb lg" data-cmd="read-mode" id="btn-read-mode" data-icon="book-open" title="Read mode — distraction-free reading (Esc to go back)"><span>Read mode</span></button>
+      <button class="rb lg on" data-cmd="print-layout" id="btn-print-layout" data-icon="file-text" title="Print layout"><span>Print layout</span></button>
+      <button class="rb lg" data-cmd="outline-view" id="btn-outline" data-icon="list-tree" title="Outline — see headings as an outline; collapse, promote, demote and move sections"><span>Outline</span></button>
       <button class="rb lg" data-cmd="focus-mode" id="btn-focus" data-icon="scan" title="Focus mode — hide everything but the page (Esc to exit)"><span>Focus</span></button>
       <button class="rb lg" data-cmd="dark-canvas" id="btn-dark-canvas" data-icon="moon" title="Dark background around the page"><span>Dark canvas</span></button>
     </div><div class="rgroup-label">Views</div></div>
+    <div class="rgroup"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="immersive-reader" data-icon="glasses" title="Immersive reader — line focus, page colour, text spacing and column width"><span>Immersive reader</span></button>
+    </div><div class="rgroup-label">Immersive</div></div>
     <div class="rgroup"><div class="rgroup-body"><div class="rstack">
       <label class="check rcheck"><input type="checkbox" data-cmd="ruler" id="chk-ruler" checked> Ruler</label>
       <label class="check rcheck"><input type="checkbox" data-cmd="nav-pane" id="chk-nav"> Navigation pane</label>
       <label class="check rcheck"><input type="checkbox" data-cmd="marks-check" id="chk-marks"> Formatting marks</label>
       <label class="check rcheck"><input type="checkbox" data-cmd="styles-pane-check" id="chk-styles"> Styles pane</label>
+      <label class="check rcheck"><input type="checkbox" data-cmd="show-bm" id="chk-bm"> Bookmarks</label>
     </div></div><div class="rgroup-label">Show</div></div>
     <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg" data-cmd="zoom-menu" data-icon="zoom-in" title="Zoom"><span>Zoom</span></button>
@@ -408,6 +458,35 @@
     </div></div><div class="rgroup-label">Cell size</div></div>
   </section>
 
+  <!-- ================= OUTLINING (contextual) ================= -->
+  <section class="ribbon-panel" data-panel="outlining">
+    <div class="rgroup"><div class="rgroup-body"><div class="rcol">
+      <div class="rrow">
+        <button class="rb" data-cmd="ol-promote-top" data-icon="chevrons-left" title="Promote to Heading 1"></button>
+        <button class="rb" data-cmd="ol-promote" data-icon="chevron-left" title="Promote (Alt+Shift+←)"></button>
+        <select class="rsel" data-cmd="ol-para-level" id="ol-para-level" title="Outline level of this paragraph"><option value="1">Level 1</option><option value="2">Level 2</option><option value="3">Level 3</option><option value="4">Level 4</option><option value="5">Level 5</option><option value="6">Level 6</option><option value="0">Body text</option></select>
+        <button class="rb" data-cmd="ol-demote" data-icon="chevron-right" title="Demote (Alt+Shift+→)"></button>
+        <button class="rb" data-cmd="ol-demote-body" data-icon="chevrons-right" title="Demote to body text"></button>
+      </div>
+      <div class="rrow">
+        <button class="rb" data-cmd="ol-up" data-icon="arrow-up" title="Move up (Alt+Shift+↑)"></button>
+        <button class="rb" data-cmd="ol-down" data-icon="arrow-down" title="Move down (Alt+Shift+↓)"></button>
+        <span class="rsep"></span>
+        <button class="rb" data-cmd="ol-expand" data-icon="plus" title="Expand (Alt+Shift++)"></button>
+        <button class="rb" data-cmd="ol-collapse" data-icon="minus" title="Collapse (Alt+Shift+−)"></button>
+      </div>
+    </div></div><div class="rgroup-label">Outline tools</div></div>
+    <div class="rgroup"><div class="rgroup-body"><div class="rstack">
+      <div class="rrow rlabeled"><span class="rlbl">Show level</span><select class="rsel" data-cmd="ol-level" id="ol-level" title="Show headings down to this level"><option value="1">Level 1</option><option value="2">Level 2</option><option value="3">Level 3</option><option value="4">Level 4</option><option value="5">Level 5</option><option value="6">Level 6</option><option value="9" selected>All levels</option></select></div>
+      <label class="check rcheck"><input type="checkbox" data-cmd="ol-plain" checked> Show text formatting</label>
+      <label class="check rcheck"><input type="checkbox" data-cmd="ol-firstline"> Show first line only</label>
+    </div></div><div class="rgroup-label">Show</div></div>
+    <div class="rgroup"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="outline-close" data-icon="x" title="Close outline view"><span>Close outline view</span></button>
+    </div><div class="rgroup-label">Close</div></div>
+    <div class="rgroup ol-tip"><div class="rgroup-body"><div class="hint" style="max-width:250px;line-height:1.45">Drag the ⊕ symbol to move a heading with its text. Double-click it to collapse or expand.</div></div><div class="rgroup-label">Tip</div></div>
+  </section>
+
   <!-- ================= PICTURE (contextual) ================= -->
   <section class="ribbon-panel" data-panel="picture">
     <div class="rgroup"><div class="rgroup-body">
@@ -458,6 +537,7 @@
           </div>
           <div id="ftr" class="hf" contenteditable="true" spellcheck="true" data-ph="Footer"></div>
           <div id="guides" aria-hidden="true"></div>
+          <div id="ln-layer" aria-hidden="true"></div>
           <div id="img-handles" class="hidden"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i><i data-h="e"></i><i data-h="s"></i><span id="img-size-tip"></span></div>
         </div>
         <div id="crail" class="hidden"></div>
@@ -494,6 +574,14 @@
         <button class="btn" data-cmd="modify-style" title="Modify the style of the current paragraph">Modify…</button>
       </div>
       <div class="hint" style="margin-top:8px">Click to apply · right-click or ⋯ to modify. Changing a style updates every paragraph that uses it.</div>
+    </div>
+  </aside>
+  <aside class="pane hidden" id="thes-pane">
+    <header>Thesaurus<button class="rb" data-cmd="thes-close" data-icon="x" title="Close"></button></header>
+    <div class="pane-body">
+      <div class="find-box"><span data-icon="search" data-icon-size="15"></span><input id="thes-q" placeholder="Look up a word" spellcheck="false" data-indic="off"></div>
+      <div id="thes-res"></div>
+      <div class="th-credit">English thesaurus from WordNet (Princeton University) via LibreOffice. Works offline.</div>
     </div>
   </aside>
   <aside class="pane hidden" id="a11y-pane">

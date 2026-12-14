@@ -39,7 +39,9 @@
     convertPlaceholders(true); BTS.toast(`${M.rows.length} recipients`);
   };
   const included = () => M.rows.map((r, i) => [r, i]).filter(([, i]) => M.include[i]);
+  D.mmIncluded = included;
   D.mmRecord = (i) => { const r = M.rows[i]; if (!r) return null; return Object.fromEntries(M.cols.map((c, k) => [c, r[k]])); };
+  D.mmValueFor = (rec, field) => valueFor(rec, field);
   const valueFor = (rec, field) => { if (!rec) return ''; if (field in rec) return rec[field]; const k = Object.keys(rec).find(x => x.toLowerCase().replace(/\s+/g, '') === String(field).toLowerCase().replace(/\s+/g, '')); return k ? rec[k] : ''; };
 
   /* ---------- recipient list dialog ---------- */

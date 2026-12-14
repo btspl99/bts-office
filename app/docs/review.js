@@ -10,6 +10,9 @@
   D.applyProtection = () => {
     const p = D.design.protect; const on = !!p;
     [D.doc, D.hdr, D.ftr].forEach(el => { if (!el) return; el.contentEditable = on ? 'false' : 'true'; });
+    const forms = on && p.mode === 'forms';
+    $$('.ctl-text', D.doc).forEach(c => { if (forms) c.contentEditable = 'true'; else c.removeAttribute('contenteditable'); });
+    document.body.classList.toggle('doc-forms', forms);
     document.body.classList.toggle('doc-protected', on);
     const bar = $('#protect-bar'); if (!bar) return;
     if (!on) { bar.classList.add('hidden'); bar.innerHTML = ''; }
@@ -17,10 +20,11 @@
       bar.classList.remove('hidden');
       bar.innerHTML = p.mode === 'final'
         ? `${icon('badge-check', 16)}<span><b>Marked as final.</b> An author has marked this document as final to discourage editing.</span><span style="flex:1"></span><button class="btn" data-cmd="protect-edit-anyway" title="Remove the final mark and edit">Edit anyway</button>`
+        : p.mode === 'forms' ? `${icon('clipboard-pen-line', 16)}<span><b>Fill in the form.</b> Only the form fields can be changed — click a box to tick it, choose from a list, or type in a field. Tab moves to the next field.</span><span style="flex:1"></span><button class="btn" data-cmd="protect-stop" title="Stop protection">Stop protection</button>`
         : `${icon('lock', 16)}<span><b>Restricted editing.</b> This document is read-only${p.hash ? ' and protected with a password' : ''}. You can read, copy, search and print it.</span><span style="flex:1"></span><button class="btn" data-cmd="protect-stop" title="Stop protection">Stop protection</button>`;
     }
     $('#btn-final')?.classList.toggle('on', on && p.mode === 'final');
-    $('#btn-restrict')?.classList.toggle('on', on && p.mode === 'readonly');
+    $('#btn-restrict')?.classList.toggle('on', on && (p.mode === 'readonly' || p.mode === 'forms'));
   };
   D.markFinal = () => {
     if (D.design.protect && D.design.protect.mode === 'final') { D.editAnyway(); return; }
@@ -29,17 +33,20 @@
     BTS.markDirty(); D.applyProtection(); BTS.toast('Marked as final — save to keep the mark');
   };
   D.editAnyway = () => { D.design.protect = null; BTS.markDirty(); D.applyProtection(); D.restoreFocus(); };
-  D.restrictDialog = async () => {
-    if (D.design.protect && D.design.protect.mode === 'readonly') return D.stopProtection();
-    const v = await BTS.dialog({ title: 'Restrict editing', width: 480, body: `
-      <p style="margin:0 0 10px;line-height:1.5">Make this document <b>read-only</b>. People can still read, copy, search and print it.</p>
+  D.restrictDialog = async (opts = {}) => {
+    if (D.design.protect && (D.design.protect.mode === 'readonly' || D.design.protect.mode === 'forms')) return D.stopProtection();
+    if (D.design.protect) { BTS.toast('Remove the “final” mark first (Edit anyway).'); return; }
+    const nCtl = $$('.ctl', D.doc).length;
+    const v0 = await BTS.dialog({ title: 'Restrict editing', width: 480, body: `
+      <div class="field"><label>Editing restrictions</label><label class="check"><input type="radio" name="rp-m" value="readonly" ${opts.forms ? '' : 'checked'}> No changes (read only) — people can read, copy, search and print</label><label class="check" style="margin-top:6px"><input type="radio" name="rp-m" value="forms" ${opts.forms ? 'checked' : ''}> Filling in forms — only check boxes, lists, dates and text fields can be changed${nCtl ? ` (${nCtl} in this document)` : ''}</label></div>
       <div class="dlg-grid"><div class="field"><label>Password (optional)</label><input id="rp-1" type="password" autocomplete="new-password"></div><div class="field"><label>Confirm password</label><input id="rp-2" type="password" autocomplete="new-password"></div></div>
       <div class="hint" style="line-height:1.5">${icon('info', 14)} This is a <b>convenience lock</b> to prevent accidental changes — it is <b>not encryption</b>. The text stays readable and a determined person with a ZIP tool can remove the lock. Microsoft Word shows the document as read-only too (Word does not ask for this password).</div>`,
-      buttons: [{ label: 'Cancel', value: null }, { label: 'Start enforcing protection', primary: true, validate: (rt) => { if ($('#rp-1', rt).value !== $('#rp-2', rt).value) { BTS.toast('The passwords don’t match.', { error: true }); return false; } return true; }, value: (rt) => $('#rp-1', rt).value }] });
-    if (v == null) return;
+      buttons: [{ label: 'Cancel', value: null }, { label: 'Start enforcing protection', primary: true, validate: (rt) => { if ($('#rp-1', rt).value !== $('#rp-2', rt).value) { BTS.toast('The passwords don’t match.', { error: true }); return false; } return true; }, value: (rt) => ({ pw: $('#rp-1', rt).value, mode: $('[name=rp-m]:checked', rt).value }) }] });
+    if (v0 == null) return; const v = v0.pw;
+    if (v0.mode === 'forms' && !nCtl) BTS.toast('Tip: insert form controls first (Insert ▸ Form control).');
     const hash = v ? await sha256('bts-docs:' + v) : null;
-    D.design.protect = { mode: 'readonly', hash }; D.design.track = false; D.syncTrackUI && D.syncTrackUI();
-    BTS.markDirty(); D.applyProtection(); BTS.toast('Editing is restricted');
+    D.design.protect = { mode: v0.mode, hash }; D.design.track = false; D.syncTrackUI && D.syncTrackUI();
+    BTS.markDirty(); D.applyProtection(); BTS.toast(v0.mode === 'forms' ? 'Only the form fields can be filled in now' : 'Editing is restricted');
   };
   D.stopProtection = async () => {
     const p = D.design.protect; if (!p) return;

@@ -197,7 +197,7 @@
   function tblBordersMenu(anchor) { BTS.menu(anchor, [{ label: 'All borders', icon: 'grid-3x3', action: () => D.tableOp('borders', 'all') }, { label: 'Outside borders only', icon: 'square', action: () => D.tableOp('borders', 'outside') }, { label: 'Thick borders', icon: 'grid-2x2', action: () => D.tableOp('borders', 'thick') }, { label: 'Box around selected cells', icon: 'square-dashed', action: () => D.tableOp('borders', 'cell-box') }, { label: 'No borders', icon: 'square-dashed', action: () => D.tableOp('borders', 'none') }]); }
 
   /* ================= clipboard ================= */
-  const KEEP_CLASS = /^(cite|biblio|bib-entry|bib-title|bib-n|ieee|seq|mf|tc-ins|tc-del|tc-c\d|us-[a-z0-9]+|cs-[a-z0-9-]+|listpara|intense|tof|t-hrow|title|subtitle|nospace|caption|tbl|tbl-auto|t-[a-z-]+|no-borders|img-(left|right|center|border|rounded|shadow)|page-break|toc|toc-[a-z0-9-]+|fld|eq|frac|fn-ref|textbox|tb-(left|inline)|cols|cols-[23]|dropcap|tab)$/;
+  const KEEP_CLASS = /^(cite|biblio|bib-entry|bib-title|bib-n|ieee|seq|mf|tc-ins|tc-del|tc-c\d|us-[a-z0-9]+|cs-[a-z0-9-]+|listpara|intense|tof|t-hrow|title|subtitle|nospace|caption|tbl|tbl-auto|t-[a-z-]+|no-borders|img-(left|right|center|border|rounded|shadow)|page-break|toc|toc-[a-z0-9-]+|fld|eq|frac|fn-ref|textbox|tb-(left|inline)|cols|cols-[23]|dropcap|tab|bm|bm-pt|xref|xe|en-ref|ctl|ctl-(check|drop|date|text|empty)|idx|idx-[a-z0-9]+|ln-sup|lbl|lbl-gap|lbl-sheet)$/;
   const KEEP_STYLE = /^(color|background-color|font-weight|font-style|text-decoration|text-decoration-line|font-size|font-family|text-align|vertical-align|margin-left|margin-right|text-indent|list-style-type|width|height|border(-[a-z]+)*|padding(-[a-z]+)*|line-height|margin-top|margin-bottom|text-transform)$/;
   function cleanPasted(html, internal) {
     // Excel and LibreOffice keep cell formatting in a <style> block — copy it onto the cells first
@@ -245,6 +245,7 @@
   function onPaste(e) {
     const cd = e.clipboardData; if (!cd) return;
     e.preventDefault();
+    if (D.isProtected() && D.formsMode && D.formsMode() && D.inFormText()) { const t = (cd.getData('text/plain') || '').replace(/\s*\n\s*/g, ' '); if (t) { const c = D.inFormText(); if (c.classList.contains('ctl-empty')) { c.classList.remove('ctl-empty'); c.textContent = ''; D.setCaret(c, 0); } D.change(() => document.execCommand('insertText', false, t)); } return; }
     if (D.isProtected()) { BTS.toast('This document is read-only.'); return; }
     const files = [...cd.files].filter(f => f.type.startsWith('image/'));
     // Excel/Calc add a picture of the copied cells — paste the table itself unless there is only a picture
@@ -270,6 +271,10 @@
   function atEndOf(block) { const r = D.range(); if (!r || !r.collapsed) return false; const t = document.createRange(); t.setStart(r.startContainer, r.startOffset); t.setEnd(block, block.childNodes.length); return !t.toString().replace(/​/g, '').length && !t.cloneContents().querySelector('img'); }
   function docKey(e) {
     const mod = e.ctrlKey || e.metaKey; const k = e.key;
+    if (D.isProtected() && D.formsMode && D.formsMode()) {
+      if (k === 'Tab' && !mod) { e.preventDefault(); D.nextFormField(e.shiftKey ? -1 : 1); return; }
+      if (D.inFormText()) { if (k === 'Enter') { e.preventDefault(); return; } if (mod && /^[bius=ejlrk]$/i.test(k)) { e.preventDefault(); return; } return; }
+    }
     if (D.isProtected()) { if (k === 'Escape' || (mod && /^[acfgp]$/i.test(k)) || /^(Arrow|Page|Home|End|F\d)/.test(k) || (!mod && k.length > 1 && !/^(Enter|Tab|Backspace|Delete)$/.test(k))) { if (k === 'Escape' && D.focusMode) toggleFocus(false); return; } e.preventDefault(); return; }
     if (k === 'Escape') { if (D.selImg) { D.selectImage(null); } D.endPainter(); if (D.focusMode) toggleFocus(false); return; }
     if (D.selImg && (k === 'Delete' || k === 'Backspace') && !mod) { e.preventDefault(); D.imgOp('delete'); return; }
@@ -294,6 +299,9 @@
     if (!mod) return;
     const lk = k.toLowerCase();
     if (e.altKey && ['1', '2', '3'].includes(k)) { e.preventDefault(); D.setBlockStyle('h' + k); return; }
+    if (e.altKey && !e.shiftKey && lk === 'd') { e.preventDefault(); D.insertEndnote(); return; }
+    if (e.altKey && !e.shiftKey && lk === 'f') { e.preventDefault(); D.insertFootnote(); return; }
+    if (e.shiftKey && k === 'F5') { e.preventDefault(); D.bookmarkDialog(); return; }
     if (e.shiftKey && (k === '>' || k === '.')) { e.preventDefault(); D.growFont(1); return; }
     if (e.shiftKey && (k === '<' || k === ',')) { e.preventDefault(); D.growFont(-1); return; }
     if (e.shiftKey && lk === 'l') { e.preventDefault(); D.toggleList(false); return; }
@@ -324,7 +332,8 @@
     }
   }
   function globalKey(e) {
-    const mod = e.ctrlKey || e.metaKey; if (!mod) { if (e.key === 'F7') { e.preventDefault(); toggleSpelling(); } if (e.key === 'F9' && !document.querySelector('.modal-back') && !D.isProtected()) { e.preventDefault(); D.updateFields(); } if (e.key === 'Escape' && D.focusMode && !document.querySelector('.modal-back')) toggleFocus(false); return; }
+    const mod = e.ctrlKey || e.metaKey; if (!mod) { if (e.key === 'F7' && !e.shiftKey) { e.preventDefault(); toggleSpelling(); }
+      if (e.altKey && e.shiftKey && (e.key === 'X' || e.key === 'x') && !document.querySelector('.modal-back') && !D.isProtected()) { e.preventDefault(); D.markEntryDialog(); } if (e.key === 'F9' && !document.querySelector('.modal-back') && !D.isProtected()) { e.preventDefault(); D.updateFields(); } if (e.key === 'Escape' && D.focusMode && !document.querySelector('.modal-back')) toggleFocus(false); return; }
     const lk = e.key.toLowerCase();
     if (document.querySelector('.modal-back')) return;
     if (lk === 'f' && !e.shiftKey) { e.preventDefault(); D.openFind(false); }
@@ -380,6 +389,14 @@
     if (root === D.doc && !img) items.push({ label: 'New comment', icon: 'message-square-plus', action: D.addComment });
     if (cmt) items.push({ label: 'Delete comment', icon: 'message-square-x', action: () => D.deleteComment(cmt.dataset.cid) });
     if (!img) { const sid = D.styleOf(D.blockOf(e.target)); items.push({ sep: true }, { label: 'Paragraph…', icon: 'settings-2', action: paragraphDialog }, { label: `Modify style “${(D.findStyle(sid) || {}).name || 'Normal'}”…`, icon: 'pencil-ruler', action: () => D.modifyStyleDialog(sid) }, { label: 'Clear formatting', icon: 'remove-formatting', action: D.clearFormatting }); }
+    const ctl = e.target.closest('.ctl'); const xr = e.target.closest('.xref'); const en = e.target.closest('.en-ref'); const xe = e.target.closest('.xe');
+    if (ctl) items.push({ head: 'Form control' }, { label: 'Control properties…', icon: 'settings-2', action: () => D.ctlProperties(ctl) });
+    if (xr) items.push({ head: 'Cross-reference' }, { label: 'Go to the item', icon: 'arrow-right', action: () => D.gotoXref(xr) }, { label: 'Update field', icon: 'refresh-cw', kbd: 'F9', action: () => D.change(() => D.updateXrefs()) });
+    if (en) items.push({ label: 'Edit endnote…', icon: 'notebook-pen', action: () => D.editEndnote(en) });
+    if (xe) items.push({ label: 'Edit index entry…', icon: 'list-ordered', action: () => D.markEntryDialog(xe) });
+    if (root === D.doc && !img && !ctl) { const syn = D.synonymItems ? D.synonymItems(e) : []; if (syn.length) items.push({ sep: true }, ...syn); }
+    if (root === D.doc && !img) items.push({ sep: true }, { label: 'Bookmark…', icon: 'bookmark', kbd: 'Ctrl+Shift+F5', action: D.bookmarkDialog }, { label: 'Mark index entry…', icon: 'list-ordered', kbd: 'Alt+Shift+X', action: () => D.markEntryDialog() });
+    if (D.isProtected() && D.formsMode && D.formsMode()) { BTS.menu({ x: e.clientX, y: e.clientY }, [{ label: 'Copy', icon: 'copy', kbd: 'Ctrl+C', disabled: !hasSel, action: () => document.execCommand('copy') }, ...(D.inFormText() ? [{ label: 'Paste', icon: 'clipboard-paste', kbd: 'Ctrl+V', action: () => pasteFromClipboard(true) }] : []), { label: 'Only form fields can be changed', disabled: true }]); return; }
     if (D.isProtected()) { BTS.menu({ x: e.clientX, y: e.clientY }, [{ label: 'Copy', icon: 'copy', kbd: 'Ctrl+C', disabled: !hasSel, action: () => document.execCommand('copy') }, { label: 'Read-only document', disabled: true }]); return; }
     BTS.menu({ x: e.clientX, y: e.clientY }, items);
   }
@@ -387,7 +404,9 @@
   /* ================= command router ================= */
   let prevTab = 'home';
   async function onCommand(cmd, el, ev) {
-    if (D.isProtected() && !D.SAFE_CMDS.has(cmd)) { BTS.toast(D.design.protect.mode === 'final' ? 'This document is marked as final. Click “Edit anyway” to change it.' : 'This document is read-only. Stop protection to edit it.'); if (el && el.tagName === 'INPUT' && el.type === 'checkbox') el.checked = !el.checked; return; }
+    if (D.isProtected() && !D.SAFE_CMDS.has(cmd)) {
+      if (cmd === 'restrict-forms' && D.formsMode()) return D.stopProtection(); BTS.toast(D.design.protect.mode === 'final' ? 'This document is marked as final. Click “Edit anyway” to change it.' : 'This document is read-only. Stop protection to edit it.'); if (el && el.tagName === 'INPUT' && el.type === 'checkbox') el.checked = !el.checked; return; }
+    if (D.cmds && D.cmds[cmd]) return D.cmds[cmd](el, ev);
     switch (cmd) {
       // styles & style sets
       case 'char-style': hoverStyle = null; D.endPreview(); return D.applyCharStyle(el.dataset.style);
@@ -551,7 +570,7 @@
       case 'comment-next': return D.stepComment(1);
       case 'comments-toggle': D._commentsHiddenByUser = !$('#crail').classList.contains('hidden'); D.showComments(); return D.scheduleLayout(20);
       // view
-      case 'print-layout': return toggleFocus(false);
+      case 'print-layout': if (D.outline && D.outline.on) D.setOutlineView(false); if (D.readMode) D.setReadMode(false); return toggleFocus(false);
       case 'focus-mode': return toggleFocus();
       case 'dark-canvas': return toggleDarkCanvas();
       case 'ruler': document.body.classList.toggle('no-ruler', !el.checked); return D.scheduleLayout(10);
@@ -625,7 +644,7 @@
   }
   D.restoreFocus = () => { const r = D.lastRange(); const root = r && D.rootOf(r.commonAncestorContainer); if (root) { root.focus({ preventScroll: true }); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } else D.doc.focus(); };
 
-  D.onChanged = () => { D.autosave(); clearTimeout(D._navT); D._navT = setTimeout(() => { D.renderNav(); D.refreshFind(); if ($$('sup.fn-ref', D.doc).length !== $$('#fn-area li').length) D.renderFootnotes(); D.renderComments(); }, 300); };
+  D.onChanged = () => { D.autosave(); clearTimeout(D._navT); D._navT = setTimeout(() => { D.renderNav(); D.refreshFind(); if ($$('sup.fn-ref, sup.en-ref', D.doc).length !== $$('#fn-area li').length) D.renderFootnotes(); D.renderComments(); }, 300); };
 
   /* ================= serialize & init ================= */
   D.hasContent = () => !!(D.doc.textContent.replace(/​/g, '').trim() || D.doc.querySelector('img,table,hr,.toc') || D.hdr.textContent.trim() || D.ftr.textContent.trim());
@@ -647,6 +666,7 @@
 
   function init() {
     D.initEditor(); D.initStyles(); D.initTables(); D.initInsert(); D.initPanes(); D.initRefs(); D.initTrack(); D.initMailMerge(); D.initReview(); D.initIndian(); D.initSmartArt();
+    (D.lateInits || []).forEach(f => { try { f(); } catch (e) { console.error(e); } });
     renderStyles(); renderThemes();
     D.afterSettings = () => { D.renderStylesGallery(); D.renderStyleSets(); D.renderStylesPane(); D.syncTrackUI(); D.applyProtection(); D.syncCiteStyle(); };
     D.author = () => BTS.userName || BTS.props.author || 'Student';
@@ -661,7 +681,7 @@
         { ext: 'md', label: 'Markdown (.md)', icon: 'file-code', hint: 'Plain text with headings, lists, links and tables' },
         { ext: 'txt', label: 'Plain text (.txt)', icon: 'file-type', hint: 'Text only, no formatting' },
       ],
-      openAccept: '.docx,.odt,.txt,.md,.markdown,.html,.htm,.rtf',
+      openAccept: '.docx,.odt,.txt,.md,.markdown,.html,.htm,.rtf,.bts',
       onCommand,
       load: async (f) => { await D.loadFile(f); setTimeout(() => D.checkLegacyFonts(), 50); },
       async save(ext) {
@@ -690,7 +710,7 @@
         f.arrayBuffer().then(async b => D.insertImageURL(await BTS.bytesToDataURL(new Uint8Array(b), f.type), f.name.replace(/\.[^.]+$/, '')));
         return true;
       },
-      shortcuts: [['Ctrl+B / I / U', 'Bold / italic / underline'], ['Ctrl+E / L / R / J', 'Center / left / right / justify'], ['Ctrl+K', 'Insert link'], ['Ctrl+Enter', 'Page break'], ['Ctrl+Shift+> / <', 'Bigger / smaller font'], ['Ctrl+1 / 2 / 5', 'Line spacing 1 / 2 / 1.5'], ['Ctrl+Alt+1…3', 'Heading 1–3'], ['Ctrl+Shift+N', 'Normal style'], ['Ctrl+Shift+L', 'Bullets'], ['Ctrl+Shift+V', 'Paste as plain text'], ['Ctrl+G', 'Go to page'], ['Tab / Shift+Tab', 'Indent list / next table cell'], ['F7', 'Spelling on/off'], ['Ctrl+Alt+H / Ctrl+Alt+M', 'Type in Hindi / Marathi (again = off)']],
+      shortcuts: [['Ctrl+B / I / U', 'Bold / italic / underline'], ['Ctrl+E / L / R / J', 'Center / left / right / justify'], ['Ctrl+K', 'Insert link'], ['Ctrl+Enter', 'Page break'], ['Ctrl+Shift+> / <', 'Bigger / smaller font'], ['Ctrl+1 / 2 / 5', 'Line spacing 1 / 2 / 1.5'], ['Ctrl+Alt+1…3', 'Heading 1–3'], ['Ctrl+Shift+N', 'Normal style'], ['Ctrl+Shift+L', 'Bullets'], ['Ctrl+Shift+V', 'Paste as plain text'], ['Ctrl+G', 'Go to page'], ['Tab / Shift+Tab', 'Indent list / next table cell'], ['F7', 'Spelling on/off'], ['Shift+F7', 'Thesaurus'], ['Alt+Shift+X', 'Mark index entry'], ['Ctrl+Shift+F5', 'Bookmark'], ['Ctrl+Alt+F / Ctrl+Alt+D', 'Footnote / endnote'], ['Alt+Shift+↑ / ↓', 'Move paragraph or section up / down'], ['Alt+Shift+← / →', 'Promote / demote heading'], ['F9', 'Update fields'], ['Ctrl+Alt+H / Ctrl+Alt+M', 'Type in Hindi / Marathi (again = off)']],
       ready() {
         D.updateStatus();
         if (!BTS.loadedExt) D.checkRecovery();
