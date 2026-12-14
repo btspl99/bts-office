@@ -6,7 +6,7 @@
   /* ================= sanitizing HTML ================= */
   const ALLOWED_TAGS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'INS', 'SUB', 'SUP', 'SPAN', 'FONT', 'A', 'BR', 'HR', 'UL', 'OL', 'LI', 'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TD', 'TH', 'COLGROUP', 'COL', 'CAPTION', 'IMG', 'BLOCKQUOTE', 'PRE', 'CODE', 'DIV', 'SECTION', 'ARTICLE', 'MARK', 'SMALL', 'BIG', 'CENTER', 'DL', 'DT', 'DD', 'FIGURE', 'FIGCAPTION', 'KBD', 'Q', 'CITE', 'ABBR', 'TT', 'HEADER', 'FOOTER', 'MAIN', 'ASIDE', 'NAV', 'ADDRESS']);
   const DROP_TAGS = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'LINK', 'META', 'NOSCRIPT', 'TEMPLATE', 'FORM', 'INPUT', 'BUTTON', 'SELECT', 'TEXTAREA', 'SVG', 'MATH', 'CANVAS', 'VIDEO', 'AUDIO', 'TITLE', 'HEAD', 'BASE', 'FRAME', 'FRAMESET', 'APPLET']);
-  const ALLOWED_ATTR = new Set(['href', 'src', 'alt', 'title', 'style', 'class', 'colspan', 'rowspan', 'width', 'height', 'id', 'align', 'valign', 'color', 'face', 'size', 'start', 'type', 'span', 'contenteditable', 'data-eq', 'data-fn', 'data-text', 'data-cid', 'data-fld', 'data-style', 'data-target', 'data-cap', 'data-nw', 'data-nh', 'data-own-drop', 'data-src', 'data-page', 'data-seq', 'data-field', 'data-author', 'data-time', 'data-tcid', 'data-label', 'data-title', 'data-head', 'data-decorative', 'data-smartart']);
+  const ALLOWED_ATTR = new Set(['href', 'src', 'alt', 'title', 'style', 'class', 'colspan', 'rowspan', 'width', 'height', 'id', 'align', 'valign', 'color', 'face', 'size', 'start', 'type', 'span', 'contenteditable', 'data-eq', 'data-fn', 'data-text', 'data-cid', 'data-fld', 'data-style', 'data-target', 'data-cap', 'data-nw', 'data-nh', 'data-own-drop', 'data-src', 'data-page', 'data-seq', 'data-field', 'data-author', 'data-time', 'data-tcid', 'data-label', 'data-title', 'data-head', 'data-decorative', 'data-smartart', 'data-bm', 'data-ref', 'data-rk', 'data-rt', 'data-h', 'data-xe', 'data-xs', 'data-xsee', 'data-xb', 'data-xi', 'data-en', 'data-ctl', 'data-opts', 'data-val', 'data-fmt', 'data-ph', 'data-tag', 'data-cols', 'data-rn', 'data-hd', 'role', 'aria-checked']);
   D.sanitize = (html, { keepClasses = true } = {}) => {
     const doc = new DOMParser().parseFromString('<!doctype html><body>' + html, 'text/html');
     const walk = (el) => {
@@ -61,7 +61,7 @@ body { margin: 0; background: ${D.design.pageColor || '#f3f4f6'}; }
 ${docCSS()}
 </style></head>
 <body><div class="page doc-content" style="${esc(styleVars)}">
-${D.detokenize(cleanHTML(D.doc))}
+${D.detokenize((D.cleanHTML || cleanHTML)(D.doc))}
 ${$('#fn-area').innerHTML}
 </div></body></html>`;
   };
@@ -263,6 +263,7 @@ ${$('#fn-area').innerHTML}
     const bdr = first(pPr, 'w:pBdr'); if (bdr) { ['top', 'bottom', 'left', 'right'].forEach(side => { const b = first(bdr, 'w:' + side); const css = borderFromXML(b); if (css) s['border' + side[0].toUpperCase() + side.slice(1)] = css; }); }
     if (s.backgroundColor || s.borderTop || s.borderBottom || s.borderLeft) s.padding = '2pt 4pt';
     if (first(pPr, 'w:pageBreakBefore') && att(first(pPr, 'w:pageBreakBefore'), 'w:val') !== '0') s._pbb = true;
+    const sln = first(pPr, 'w:suppressLineNumbers'); if (sln && !/^(0|false|off)$/.test(att(sln, 'w:val') || '')) s._lnsup = true;
     return s;
   }
   function borderFromXML(b) {
@@ -273,7 +274,7 @@ ${$('#fn-area').innerHTML}
   }
   /** Text nodes that make up the visible text of an HTML paragraph element (skipping nested lists & footnote refs). */
   function paraTextNodes(el) {
-    const out = []; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => { let p = n.parentElement; while (p && p !== el) { if (p.tagName === 'UL' || p.tagName === 'OL' || p.classList.contains('fn-ref') || (p.tagName === 'SUP' && p.querySelector('a[href^="#footnote"]'))) return NodeFilter.FILTER_REJECT; p = p.parentElement; } return NodeFilter.FILTER_ACCEPT; } });
+    const out = []; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => { let p = n.parentElement; while (p && p !== el) { if (p.tagName === 'UL' || p.tagName === 'OL' || p.classList.contains('fn-ref') || p.classList.contains('en-ref') || (p.tagName === 'SUP' && p.querySelector('a[href^="#footnote"]'))) return NodeFilter.FILTER_REJECT; p = p.parentElement; } return NodeFilter.FILTER_ACCEPT; } });
     let n; while ((n = w.nextNode())) out.push(n); return out;
   }
   function wrapOffsets(el, start, end, make) {
@@ -304,6 +305,7 @@ ${$('#fn-area').innerHTML}
     const x = new DOMParser().parseFromString(await f.async('string'), 'application/xml'); const out = {};
     const tr = x.getElementsByTagName('w:trackRevisions')[0]; if (tr && !/^(0|false|off)$/.test(att(tr, 'w:val') || '')) out.track = true;
     const dp = x.getElementsByTagName('w:documentProtection')[0]; if (dp && /^(1|true|on)$/.test(att(dp, 'w:enforcement') || '') && att(dp, 'w:edit') === 'readOnly') out.readOnly = true;
+    if (dp && /^(1|true|on)$/.test(att(dp, 'w:enforcement') || '') && att(dp, 'w:edit') === 'forms') out.forms = true;
     return out;
   }
   /** Word documents (not made by BTS Docs): take theme fonts and built-in style formatting from styles.xml. */
@@ -347,10 +349,12 @@ ${$('#fn-area').innerHTML}
     ((bts && bts.design && bts.design.customStyles) || []).forEach(u => { if (u.type === 'c') styleMap.push(`r[style-name='${u.name.replace(/'/g, '')}'] =>`); else styleMap.push(`p[style-name='${u.name.replace(/'/g, '')}'] => p.us-${u.id}:fresh`); });
     styleMap.push("r[style-name='BTS Citation'] =>", "r[style-name='Subtle Emphasis'] =>", "r[style-name='Intense Emphasis'] =>", "r[style-name='Subtle Reference'] =>", "r[style-name='Intense Reference'] =>", "r[style-name='Book Title'] =>");
     // mammoth drops simple fields (SEQ, MERGEFIELD …); keep their cached result text as ordinary runs
-    let mab = ab;
+    let mab = ab; let markers = null;
     if (zip && zip.file('word/document.xml')) {
-      const dx = await zip.file('word/document.xml').async('string');
-      if (/<w:fldSimple\b/.test(dx)) { zip.file('word/document.xml', dx.replace(/<w:fldSimple\b[^>]*\/>/g, '').replace(/<w:fldSimple\b[^>]*>/g, '').replace(/<\/w:fldSimple>/g, '')); mab = await zip.generateAsync({ type: 'arraybuffer' }); }
+      let dx = await zip.file('word/document.xml').async('string'); const dx0 = dx;
+      try { const pre = D.docxPreprocess(dx); dx = pre.xml; markers = pre.info; } catch (e) { console.warn('docx preprocess', e); }
+      if (/<w:fldSimple\b/.test(dx)) dx = dx.replace(/<w:fldSimple\b[^>]*\/>/g, '').replace(/<w:fldSimple\b[^>]*>/g, '').replace(/<\/w:fldSimple>/g, '');
+      if (dx !== dx0) { zip.file('word/document.xml', dx); mab = await zip.generateAsync({ type: 'arraybuffer' }); }
     }
     const res = await mammoth.convertToHtml({ arrayBuffer: mab }, {
       styleMap, ignoreEmptyParagraphs: false, includeDefaultStyleMap: true,
@@ -358,10 +362,11 @@ ${$('#fn-area').innerHTML}
     });
     const holder = document.createElement('div'); holder.innerHTML = res.value;
     let xml = null; const meta = { page: D.defaultPage(), design: D.defaultDesign(), comments: {}, hdr: '', ftr: '' };
-    if (bts && bts.design) { const keep = ['theme', 'pspacing', 'styleSet', 'styleMods', 'customStyles', 'headFont', 'bodyFont', 'accent', 'dark', 'biblio', 'markup', 'protect']; keep.forEach(k => { if (bts.design[k] !== undefined) meta.design[k] = bts.design[k]; }); }
+    if (bts && bts.design) { const keep = ['theme', 'pspacing', 'styleSet', 'styleMods', 'customStyles', 'headFont', 'bodyFont', 'accent', 'dark', 'biblio', 'markup', 'protect', 'lineNumbers']; keep.forEach(k => { if (bts.design[k] !== undefined) meta.design[k] = bts.design[k]; }); }
     else if (zip) await readWordStyles(zip, meta.design);
     meta.design.track = !!settings.track;
     if (props.markFinal || /^final$/i.test(props.status || '')) meta.design.protect = { mode: 'final' };
+    else if (settings.forms) meta.design.protect = { mode: 'forms', hash: bts && bts.design && bts.design.protect ? bts.design.protect.hash || null : null };
     else if (settings.readOnly) meta.design.protect = { mode: 'readonly', hash: bts && bts.design && bts.design.protect ? bts.design.protect.hash || null : null };
     else meta.design.protect = null;
     const P = Object.assign({}, props); delete P.status; delete P.markFinal; BTS.setProps(P);
@@ -372,9 +377,15 @@ ${$('#fn-area').innerHTML}
       let text = ''; if (li) { const c = li.cloneNode(true); $$('a[href^="#footnote-ref"]', c).forEach(x => x.remove()); text = c.textContent.trim(); }
       const sup = a.parentElement; const s = document.createElement('sup'); s.className = 'fn-ref'; s.contentEditable = 'false'; s.dataset.fn = D.uid('fn'); s.dataset.text = text; s.textContent = '0'; sup.replaceWith(s);
     });
+    $$('sup > a[href^="#endnote-"]', holder).forEach(a => {
+      const id = a.getAttribute('href').slice(1); const li = holder.querySelector('li#' + CSS.escape(id));
+      let text = ''; if (li) { const c = li.cloneNode(true); $$('a[href^="#endnote-ref"]', c).forEach(x => x.remove()); text = c.textContent.trim(); }
+      const s = document.createElement('sup'); s.className = 'en-ref'; s.contentEditable = 'false'; s.dataset.en = D.uid('en'); s.dataset.text = text; s.textContent = 'i'; a.parentElement.replaceWith(s);
+    });
     $$('li[id^="footnote-"], li[id^="endnote-"]', holder).forEach(li => { const ol = li.parentElement; li.remove(); if (ol && !ol.children.length) ol.remove(); });
     $$('a[id^="footnote-ref"], a[id^="endnote-ref"]', holder).forEach(a => D.unwrap(a));
     if (xml) { try { await fidelityPass(holder, xml, zip, meta); } catch (e) { console.warn('docx fidelity pass failed', e); } }
+    if (markers) { try { D.applyDocxMarkers(holder, markers); } catch (e) { console.warn('docx markers', e); } }
     // tabs → tab spans, empties
     const tw = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT); const tabs = []; let n; while ((n = tw.nextNode())) if (n.data.includes('\t') && !n.parentElement.closest('pre')) tabs.push(n);
     tabs.forEach(n => { const parts = n.data.split('\t'); const frag = document.createDocumentFragment(); parts.forEach((p, i) => { if (i) { const s = document.createElement('span'); s.className = 'tab'; s.textContent = '\t'; frag.appendChild(s); } if (p) frag.appendChild(document.createTextNode(p)); }); n.replaceWith(frag); });
@@ -420,7 +431,7 @@ ${$('#fn-area').innerHTML}
     if (meta.cols > 1) { const d = document.createElement('div'); d.className = 'cols cols-' + meta.cols; while (holder.firstChild) d.appendChild(holder.firstChild); holder.appendChild(d); }
     D.page = meta.page; D.design = meta.design; D.comments = meta.comments;
     D.setContent(D.sanitize(holder.innerHTML), { hdr: meta.hdr, ftr: meta.ftr });
-    const needFields = hadToc || hadTof || $('.cite,.biblio,.seq', D.doc);
+    const needFields = hadToc || hadTof || $('.cite,.biblio,.seq,.idx,.xref', D.doc);
     if (needFields) setTimeout(() => { D.updateFields(true); D.clearHistory(); BTS.markClean(); }, 120);
     return res.messages;
   };
@@ -447,6 +458,7 @@ ${$('#fn-area').innerHTML}
       const xp = xparas[xi]; const el = hparas[hj];
       const css = paraCSS(xp.pPr, el.tagName === 'LI');
       if (css._pbb) { const hr = document.createElement('hr'); hr.className = 'page-break'; const top = el.closest('li,table') || el; (top.tagName === 'LI' ? top.closest('ul,ol') : top).before(hr); delete css._pbb; }
+      if (css._lnsup) { el.classList.add('ln-sup'); delete css._lnsup; }
       Object.entries(css).forEach(([k, v]) => { if (v) el.style[k] = v; });
       // runs
       const htxt = htext(el);
@@ -569,6 +581,7 @@ ${$('#fn-area').innerHTML}
       const cols = first(sect, 'w:cols'); if (cols && +att(cols, 'w:num') > 1) meta.cols = Math.min(3, +att(cols, 'w:num'));
       const pb = first(sect, 'w:pgBorders'); if (pb) { const tp = first(pb, 'w:top'); if (tp && !['nil', 'none'].includes(att(tp, 'w:val'))) { const v = att(tp, 'w:val'); meta.design.border = { style: /double/.test(v) ? 'double' : /dash/.test(v) ? 'dashed' : /dot/.test(v) ? 'dotted' : 'solid', color: att(tp, 'w:color') && att(tp, 'w:color') !== 'auto' ? '#' + att(tp, 'w:color') : '#1f2533', width: Math.max(1, (+att(tp, 'w:sz') || 8) / 8 * 4 / 3) }; } }
       if (first(sect, 'w:titlePg')) meta.design.hdrFirst = true;
+      const ln = first(sect, 'w:lnNumType'); if (ln && (att(ln, 'w:countBy') || att(ln, 'w:restart') || att(ln, 'w:start'))) meta.design.lineNumbers = { restart: att(ln, 'w:restart') === 'newPage' ? 'page' : 'continuous', countBy: Math.max(1, +att(ln, 'w:countBy') || 1), start: (+att(ln, 'w:start') || 0) + 1, distance: att(ln, 'w:distance') ? Math.round(+att(ln, 'w:distance') / 1440 * 2.54 * 100) / 100 : 0.64 };
       const rels = await readRels(zip);
       for (const kind of ['header', 'footer']) {
         const ref = kids(sect, 'w:' + kind + 'Reference').find(r => att(r, 'w:type') === 'default') || kids(sect, 'w:' + kind + 'Reference')[0];
@@ -746,7 +759,8 @@ ${$('#fn-area').innerHTML}
         else if (n === 'text:page-count') out += '<span class="fld" data-fld="pages" contenteditable="false">1</span>';
         else if (n === 'text:note') {
           const body = first(c, 'text:note-body'); const text = body ? kids(body, 'text:p').map(p => p.textContent).join('\n').trim() : '';
-          out += `<sup class="fn-ref" data-fn="fo${++fnN}" contenteditable="false" data-text="${esc(text)}">${fnN}</sup>`;
+          if (att(c, 'text:note-class') === 'endnote') out += `<sup class="en-ref" data-en="eo${++fnN}" contenteditable="false" data-text="${esc(text)}">i</sup>`;
+          else out += `<sup class="fn-ref" data-fn="fo${++fnN}" contenteditable="false" data-text="${esc(text)}">${fnN}</sup>`;
         }
         else if (n === 'office:annotation') {
           const nm = att(c, 'office:name'); const txt = kids(c, 'text:p').map(p => p.textContent).join('\n');
@@ -859,7 +873,7 @@ ${$('#fn-area').innerHTML}
     }
     else if (ext === 'doc') throw new Error('Old Word 97–2003 (.doc) files aren’t supported. Open it in Word or LibreOffice and save as .docx.');
     else if (ext === 'odt') await D.importOdt(bytes);
-    else if (ext === 'html' || ext === 'htm') D.loadNative(text());
+    else if (ext === 'html' || ext === 'htm' || ext === 'bts') D.loadNative(text());
     else if (ext === 'md' || ext === 'markdown') { D.page = D.defaultPage(); D.design = D.defaultDesign(); D.comments = {}; D.setContent(D.sanitize(D.mdToHTML(text()))); }
     else if (ext === 'rtf') { const t = text().replace(/\\par[d]?/g, '\n').replace(/\{\\\*[^{}]*\}|\\[a-z]+-?\d* ?|[{}]/g, ''); D.page = D.defaultPage(); D.design = D.defaultDesign(); D.comments = {}; D.setContent(D.textToHTML(t.trim())); }
     else { D.page = D.defaultPage(); D.design = D.defaultDesign(); D.comments = {}; D.setContent(D.textToHTML(text())); }

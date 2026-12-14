@@ -87,6 +87,36 @@
     const images = await prepareImages([D.doc, D.hdr, D.ftr]);
     const numbering = []; let listSeq = 0;
     const footnotes = {}; let fnSeq = 0;
+    const endnotes = {}; let enSeq = 0;
+    // raw WordprocessingML for things the docx library can't write (content controls, XE / INDEX fields)
+    RAW = []; const rawRun = (xml, props) => { const i = RAW.push(xml) - 1; return new X.TextRun({ ...(props || {}), text: '\u2063BTSRAW' + i + '\u2063' }); };
+    const xrefIds = new Set($$('.xref', D.doc).map(x => x.dataset.ref).filter(Boolean));
+    const xa = (v) => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const fq = (v) => String(v || '').replace(/"/g, '\u201d');
+    let sdtSeq = 0;
+    function sdtXML(c) {
+      const t = c.dataset.ctl; const id = 1000 + (++sdtSeq) * 7; const empty = c.classList.contains('ctl-empty');
+      let pr = '<w:sdtPr>{RPR}' + (c.dataset.title ? `<w:alias w:val="${xa(c.dataset.title)}"/>` : '') + (c.dataset.tag ? `<w:tag w:val="${xa(c.dataset.tag)}"/>` : '') + `<w:id w:val="${id}"/>`;
+      if (c.dataset.ph && t !== 'check') pr += '';
+      if (empty && t !== 'check') pr += '<w:showingPlcHdr/>';
+      let run = `<w:r>{RPR}<w:t xml:space="preserve">${xa(c.textContent.replace(/\u200b/g, ''))}</w:t></w:r>`;
+      if (t === 'check') { const on = c.dataset.val === '1'; pr += `<w14:checkbox><w14:checked w14:val="${on ? 1 : 0}"/><w14:checkedState w14:val="2611" w14:font="MS Gothic"/><w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox>`; run = `<w:r><w:rPr><w:rFonts w:ascii="MS Gothic" w:eastAsia="MS Gothic" w:hAnsi="MS Gothic" w:hint="eastAsia"/></w:rPr><w:t>${on ? '\u2611' : '\u2610'}</w:t></w:r>`; }
+      else if (t === 'drop') pr += `<w:dropDownList${c.dataset.val ? ` w:lastValue="${xa(c.dataset.val)}"` : ''}>${D.ctlOptions(c).map(o => `<w:listItem w:displayText="${xa(o)}" w:value="${xa(o)}"/>`).join('')}</w:dropDownList>`;
+      else if (t === 'date') pr += `<w:date${c.dataset.val ? ` w:fullDate="${xa(c.dataset.val)}T00:00:00Z"` : ''}><w:dateFormat w:val="${xa(c.dataset.fmt || 'dd-MM-yyyy')}"/><w:lid w:val="en-IN"/><w:storeMappedDataAs w:val="dateTime"/><w:calendar w:val="gregorian"/></w:date>`;
+      else pr += '<w:text/>';
+      return `<w:sdt>${pr}</w:sdtPr><w:sdtContent>${run}</w:sdtContent></w:sdt>`;
+    }
+    const fld = (instr, rpr = '{RPR}') => `<w:r>${rpr}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rpr}<w:instrText xml:space="preserve">${xa(instr)}</w:instrText></w:r><w:r>${rpr}<w:fldChar w:fldCharType="end"/></w:r>`;
+    const xeXML = (x) => fld(` XE "${fq(x.dataset.xe)}${x.dataset.xs ? ':' + fq(x.dataset.xs) : ''}"${x.dataset.xsee ? ` \\t "See ${fq(x.dataset.xsee)}"` : ''}${x.dataset.xb ? ' \\b' : ''}${x.dataset.xi ? ' \\i' : ''} `);
+    function xrefInstr(n) {
+      const t = document.getElementById(n.dataset.ref || ''); let name = t ? safeId(t.classList.contains('bm') ? (t.dataset.bm || t.id) : t.id) : safeId(n.dataset.ref || 'missing');
+      const k = n.dataset.rk || 'text'; const h = n.dataset.h === '1' ? ' \\h' : '';
+      if (k === 'page') return `PAGEREF ${name}${h}`;
+      if (k === 'above') return `REF ${name} \\p${h}`;
+      if (k === 'number') return `NOTEREF ${name}${h}`;
+      if (k === 'label') name += '_n'; else if (k === 'captext') name += '_t';
+      return `REF ${name}${h}`;
+    }
     const cids = [...new Set($$('.cmt', D.doc).map(s => s.dataset.cid))];
     const cidNum = new Map(cids.map((c, i) => [c, i]));
     const lastCmt = new Map(); $$('.cmt', D.doc).forEach(s => lastCmt.set(s.dataset.cid, s));
@@ -175,7 +205,12 @@
           if (t === 'UL' || t === 'OL' || (ctx.skipBlocks && (D.BLOCK_TAGS.has(t) || t === 'TABLE'))) continue;
           if (t === 'BR') { if (n.nextSibling || n.previousSibling) { const nx = n.nextSibling; if (!(nx == null || (nx.nodeType === 3 && !nx.data.trim() && !nx.nextSibling))) sink.push(new X.TextRun({ break: 1 })); } continue; }
           if (t === 'IMG') { const r = imageRun(n, base, ctx.hf); if (r) sink.push(r); continue; }
-          if (n.classList.contains('fn-ref')) { fnSeq++; footnotes[fnSeq] = { children: [new X.Paragraph({ children: [new X.TextRun({ text: n.dataset.text || '', size: 18 })] })] }; sink.push(new X.FootnoteReferenceRun(fnSeq)); continue; }
+          if (n.classList.contains('fn-ref')) { fnSeq++; footnotes[fnSeq] = { children: [new X.Paragraph({ children: [new X.TextRun({ text: n.dataset.text || '', size: 18 })] })] }; let run = new X.FootnoteReferenceRun(fnSeq); if (n.id && xrefIds.has(n.id)) run = new X.Bookmark({ id: safeId(n.id), children: [run] }); sink.push(run); continue; }
+          if (n.classList.contains('en-ref')) { if (ctx.hf) continue; enSeq++; endnotes[enSeq] = { children: [new X.Paragraph({ children: [new X.TextRun({ text: n.dataset.text || '', size: 18 })] })] }; let run = new X.EndnoteReferenceRun(enSeq); if (n.id && xrefIds.has(n.id)) run = new X.Bookmark({ id: safeId(n.id), children: [run] }); sink.push(run); continue; }
+          if (n.classList.contains('bm')) { const kids = []; walk(n, kids, inLink); sink.push(new X.Bookmark({ id: safeId(n.dataset.bm || n.id), children: kids })); continue; }
+          if (n.classList.contains('xref')) { const p = runProps(n, block, base, false); if (curTC) sink.push(...textRuns(n.textContent, p)); else sink.push(field(xrefInstr(n), n.textContent || ' ', p)); continue; }
+          if (n.classList.contains('xe')) { if (!curTC && !ctx.hf) sink.push(rawRun(xeXML(n))); continue; }
+          if (n.classList.contains('ctl')) { const p = runProps(n, block, base, false); if (curTC || inLink) sink.push(...textRuns(n.textContent, p)); else sink.push(rawRun(sdtXML(n), p)); continue; }
           if (n.classList.contains('tc-ins') || n.classList.contains('tc-del')) {
             const prev = curTC; curTC = { kind: n.classList.contains('tc-ins') ? 'ins' : 'del', author: n.dataset.author, time: n.dataset.time };
             if (prev && prev.kind === 'del') curTC = prev; // a deletion inside an insertion stays deleted
@@ -252,7 +287,9 @@
       }
       if (ctx.pendingBreak) { o.pageBreakBefore = true; ctx.pendingBreak = false; }
       if (/^Heading/.test(sid)) { o.keepNext = true; o.keepLines = true; }
+      if (el.id && el.classList.contains('caption') && xrefIds.has(el.id)) { const k = o.children; const i = k.findIndex(c => c instanceof X.SimpleField); if (i >= 0) o.children = [new X.Bookmark({ id: safeId(el.id) + '_n', children: k.slice(0, i + 1) }), new X.Bookmark({ id: safeId(el.id) + '_t', children: k.slice(i + 1) })]; }
       if (el.id) o.children = [new X.Bookmark({ id: safeId(el.id), children: o.children })];
+      if (el.closest('.ln-sup')) o.suppressLineNumbers = true;
       if (extra.tabStops) o.tabStops = extra.tabStops;
       return new X.Paragraph(o);
     }
@@ -320,7 +357,8 @@
           return new X.TableCell(o);
         });
         const header = ri === 0 && (/t-(header|banded|dark|grid-accent|light|minimal|hrow)/.test(t.className) || [...row.cells].every(c => c.tagName === 'TH')) && !t.classList.contains('t-noheader');
-        return new X.TableRow({ children: cells, tableHeader: header || undefined, cantSplit: true });
+        const rh = row.style.height ? D.toPx(row.style.height) : 0;
+        return new X.TableRow({ children: cells, tableHeader: header || undefined, cantSplit: true, ...(rh ? { height: { value: tw(rh), rule: X.HeightRule.EXACT } } : {}) });
       });
       const tbl = { rows, columnWidths: colTw, width: { size: colTw.reduce((a, b) => a + b, 0), type: X.WidthType.DXA }, layout: X.TableLayoutType.FIXED, borders: { top: NONE, bottom: NONE, left: NONE, right: NONE, insideHorizontal: NONE, insideVertical: NONE } };
       const ml = parseFloat(getComputedStyle(t).marginLeft) || 0; if (ml > 1) tbl.indent = { size: tw(ml), type: X.WidthType.DXA };
@@ -344,6 +382,24 @@
       return out;
     }
 
+    /* ---------- index (INDEX field around Word-style index paragraphs) ---------- */
+    function indexBlocks(n, ctx) {
+      const cols = Math.max(1, +n.dataset.cols || 1); const rn = n.dataset.rn === '1';
+      const instr = ` INDEX ${rn ? '\\e "\t" ' : ''}${n.dataset.hd === '1' ? '\\h "A" ' : ''}\\c "${cols}" \\z "1033" `;
+      const colTw = Math.round((contentTw - (cols - 1) * 576) / cols);
+      const ps = $$('p', n).map(p => {
+        const sid = p.classList.contains('idx-h') ? 'IndexHeading' : p.classList.contains('idx-2') ? 'Index2' : 'Index1'; let kids;
+        if (p.classList.contains('idx-rn')) { kids = [...inlineChildren(p.querySelector('.idx-t'), B.Normal, ctx), new X.TextRun({ children: [new X.Tab()] }), ...inlineChildren(p.querySelector('.idx-n'), B.Normal, ctx)]; }
+        else kids = inlineChildren(p, B.Normal, ctx);
+        return { sid, kids, rn: p.classList.contains('idx-rn') };
+      });
+      if (!ps.length) ps.push({ sid: 'Index1', kids: [], rn: false });
+      ps[0].kids.unshift(rawRun(`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">${xa(instr)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`));
+      ps[ps.length - 1].kids.push(rawRun('<w:r><w:fldChar w:fldCharType="end"/></w:r>'));
+      ctx.prevAfter = 0;
+      return ps.map(x => new X.Paragraph({ style: x.sid, children: x.kids, ...(x.rn ? { tabStops: [{ type: X.TabStopType.RIGHT, position: colTw - 10, leader: X.LeaderType.DOT }] } : {}) }));
+    }
+
     /* ---------- block walker ---------- */
     function blocksOf(container, ctx) {
       const out = [];
@@ -359,6 +415,7 @@
           continue;
         }
         if (n.classList.contains('toc')) { out.push(...tocBlocks(n, ctx)); continue; }
+        if (n.classList.contains('idx')) { out.push(...indexBlocks(n, ctx)); continue; }
         if (t === 'UL' || t === 'OL') { const ref = listDef(n); const before = out.length; listBlocks(n, 0, ref, ctx, out); if (ctx.pendingBreak && out.length > before) ctx.pendingBreak = false; continue; }
         if (t === 'TABLE') { if (ctx.pendingBreak) { out.push(new X.Paragraph({ children: [new X.PageBreak()], spacing: { after: 0 } })); ctx.pendingBreak = false; } out.push(table(n, ctx)); continue; }
         if (n.classList.contains('textbox')) {
@@ -384,6 +441,7 @@
     const segs = []; let cur = { cols: 1, nodes: [] };
     for (const n of D.doc.childNodes) {
       if (n.nodeType === 1 && n.classList.contains('cols')) { if (cur.nodes.length) segs.push(cur); const k = n.classList.contains('cols-3') ? 3 : 2; segs.push({ cols: k, nodes: [n], wrapper: true }); cur = { cols: 1, nodes: [] }; }
+      else if (n.nodeType === 1 && n.classList.contains('idx') && +n.dataset.cols > 1) { if (cur.nodes.length) segs.push(cur); segs.push({ cols: Math.min(4, +n.dataset.cols), nodes: [n] }); cur = { cols: 1, nodes: [] }; }
       else cur.nodes.push(n);
     }
     if (cur.nodes.length || !segs.length) segs.push(cur);
@@ -425,8 +483,9 @@
       const b = { style, size: Math.max(4, Math.min(96, Math.round((bd.width || 1.5) * 6))), color: (bd.color || '#1f2533').slice(1), space: 24 };
       pageProps.borders = { pageBorders: { display: X.PageBorderDisplay.ALL_PAGES, offsetFrom: X.PageBorderOffsetFrom.PAGE, zOrder: X.PageBorderZOrder.FRONT }, pageBorderTop: b, pageBorderBottom: b, pageBorderLeft: b, pageBorderRight: b };
     }
+    const LNs = D.design.lineNumbers; const lineNumbers = LNs ? { countBy: LNs.countBy || 1, restart: LNs.restart === 'page' ? X.LineNumberRestartFormat.NEW_PAGE : X.LineNumberRestartFormat.CONTINUOUS, distance: Math.round((LNs.distance || 0.64) / 2.54 * 1440), ...(LNs.start > 1 ? { start: LNs.start - 1 } : {}) } : undefined;
     const sections = segs.map((seg, i) => ({
-      properties: { page: pageProps, ...(i > 0 ? { type: X.SectionType.CONTINUOUS } : {}), ...(seg.cols > 1 ? { column: { count: seg.cols, space: 576, equalWidth: true } } : {}), ...(i === 0 && D.design.hdrFirst ? { titlePage: true } : {}) },
+      properties: { page: pageProps, ...(lineNumbers ? { lineNumbers } : {}), ...(i > 0 ? { type: X.SectionType.CONTINUOUS } : {}), ...(seg.cols > 1 ? { column: { count: seg.cols, space: 576, equalWidth: true } } : {}), ...(i === 0 && D.design.hdrFirst ? { titlePage: true } : {}) },
       headers: i === 0 ? headers : undefined, footers: i === 0 ? footers : undefined,
       children: sectionsChildren[i].length ? sectionsChildren[i] : [new X.Paragraph('')],
     }));
@@ -477,6 +536,9 @@
         { id: 'TOC2', name: 'toc 2', basedOn: 'Normal', next: 'Normal', paragraph: { spacing: { after: 60 }, indent: { left: 220 } } },
         { id: 'TOC3', name: 'toc 3', basedOn: 'Normal', next: 'Normal', paragraph: { spacing: { after: 60 }, indent: { left: 440 } } },
         { id: 'TableofFigures', name: 'table of figures', basedOn: 'Normal', next: 'Normal', paragraph: { spacing: { after: 60 } } },
+        { id: 'Index1', name: 'index 1', basedOn: 'Normal', next: 'Normal', paragraph: { spacing: { after: 0, before: 0 }, indent: { left: 220, hanging: 220 } } },
+        { id: 'Index2', name: 'index 2', basedOn: 'Normal', next: 'Normal', paragraph: { spacing: { after: 0, before: 0 }, indent: { left: 440, hanging: 220 } } },
+        { id: 'IndexHeading', name: 'index heading', basedOn: 'Normal', next: 'Index1', run: { bold: true }, paragraph: { spacing: { before: 120, after: 40 } } },
         { id: 'Bibliography', name: 'Bibliography', basedOn: 'Normal', next: 'Normal', paragraph: { indent: { left: 720, hanging: 720 }, spacing: { after: 120 } } },
         ...(D.design.customStyles || []).filter(u => u.type !== 'c').map(u => pstyle('BTSU' + u.id, u.name, u.id)),
       ],
@@ -493,7 +555,7 @@
     const doc = new X.Document({
       creator: author, title: PR.title || BTS.title, subject: PR.subject || undefined, keywords: PR.keywords || undefined, description: PR.comments || undefined, lastModifiedBy: BTS.userName || author,
       styles, numbering: { config: numbering.length ? numbering : [{ reference: 'none', levels: [{ level: 0, format: X.LevelFormat.DECIMAL, text: '%1.', alignment: X.AlignmentType.LEFT }] }] },
-      footnotes: fnSeq ? footnotes : undefined, comments,
+      footnotes: fnSeq ? footnotes : undefined, endnotes: enSeq ? endnotes : undefined, comments,
       background: D.design.pageColor ? { color: D.design.pageColor.slice(1).toUpperCase() } : undefined,
       features: { updateFields: false, trackRevisions: !!D.design.track },
       sections,
@@ -503,6 +565,7 @@
   }
 
   /* ---------- package post-processing: properties, protection, BTS data part ---------- */
+  let RAW = [];
   const xesc = (v) => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   async function postProcess(bytes) {
     const zip = await JSZip.loadAsync(bytes);
@@ -531,10 +594,19 @@
       addOverride('/docProps/custom.xml', 'application/vnd.openxmlformats-officedocument.custom-properties+xml');
       let rels = await zip.file('_rels/.rels').async('string'); if (!rels.includes('docProps/custom.xml')) rels = rels.replace('</Relationships>', '<Relationship Id="rIdBtsCustom" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/></Relationships>'); zip.file('_rels/.rels', rels);
     }
-    // read-only protection in settings.xml (after trackRevisions / displayBackgroundShape, before defaultTabStop)
+    // raw parts: content controls, XE and INDEX fields
+    const docF = zip.file('word/document.xml');
+    if (docF && RAW.length) {
+      let dx = await docF.async('string');
+      dx = dx.replace(/<w:r>((?:(?!<w:r[ >])[\s\S])*?)<w:t(?: [^>]*)?>\u2063BTSRAW(\d+)\u2063<\/w:t><\/w:r>/g, (m, pre, i) => { const rpr = (pre.match(/<w:rPr>[\s\S]*<\/w:rPr>/) || [''])[0]; return RAW[+i].replace(/\{RPR\}/g, rpr); });
+      if (/<w14:/.test(dx) && !/xmlns:w14=/.test(dx.slice(0, 3000))) dx = dx.replace(/<w:document\b/, '<w:document xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"');
+      zip.file('word/document.xml', dx);
+    }
+    RAW = [];
+    // read-only / forms protection in settings.xml (after trackRevisions / displayBackgroundShape, before defaultTabStop)
     const setF = zip.file('word/settings.xml');
-    if (setF && D.design.protect && D.design.protect.mode === 'readonly') {
-      let st = await setF.async('string'); const el = '<w:documentProtection w:edit="readOnly" w:enforcement="1"/>';
+    if (setF && D.design.protect && (D.design.protect.mode === 'readonly' || D.design.protect.mode === 'forms')) {
+      let st = await setF.async('string'); const el = `<w:documentProtection w:edit="${D.design.protect.mode === 'forms' ? 'forms' : 'readOnly'}" w:enforcement="1"/>`;
       if (/<w:trackRevisions[^>]*\/>/.test(st)) st = st.replace(/(<w:trackRevisions[^>]*\/>)/, '$1' + el);
       else if (/<w:displayBackgroundShape[^>]*\/>/.test(st)) st = st.replace(/(<w:displayBackgroundShape[^>]*\/>)/, '$1' + el);
       else st = st.replace(/(<w:settings[^>]*>)/, '$1' + el);

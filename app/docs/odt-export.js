@@ -100,7 +100,7 @@
     /* comments & tracked changes (content.xml only) */
     const changes = []; let chN = 0;
     const lastCmt = new Map(); $$('.cmt', D.doc).forEach(s => lastCmt.set(s.dataset.cid, s)); const cmtStarted = new Set();
-    let fnN = 0, tblN = 0, frN = 0, sectN = 0;
+    let fnN = 0, enN = 0, tblN = 0, frN = 0, sectN = 0;
 
     function makeWriter(bank, hf) {
       /* ----- runs ----- */
@@ -179,6 +179,12 @@
               s += `<text:note text:id="ftn${fnN}" text:note-class="footnote"><text:note-citation>${fnN}</text:note-citation><text:note-body>${String(n.dataset.text || '').split('\n').map(l => `<text:p text:style-name="Footnote">${textXML(l)}</text:p>`).join('')}</text:note-body></text:note>`;
               continue;
             }
+            if (n.classList.contains('en-ref')) {
+              if (hf) continue; enN++;
+              s += `<text:note text:id="edn${enN}" text:note-class="endnote"><text:note-citation>${D.roman ? D.roman(enN) : enN}</text:note-citation><text:note-body>${String(n.dataset.text || '').split('\n').map(l => `<text:p text:style-name="Footnote">${textXML(l)}</text:p>`).join('')}</text:note-body></text:note>`;
+              continue;
+            }
+            if (n.classList.contains('xe')) continue;
             if (n.classList.contains('fld')) { s += span(n.dataset.fld === 'pages' ? `<text:page-count>${X(n.textContent || '1')}</text:page-count>` : `<text:page-number text:select-page="current">${X(n.textContent || '1')}</text:page-number>`, runProps(n, block, base)); continue; }
             if (n.classList.contains('tab')) { s += '<text:tab/>'; continue; }
             if ((n.classList.contains('tc-ins') || n.classList.contains('tc-del')) && !hf && !inTC) {
@@ -399,7 +405,7 @@
     const nb = D.resolvedStyle('normal');
     const acc = D.accent().toLowerCase();
     const outline = `<text:outline-style style:name="Outline">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => `<text:outline-level-style text:level="${i}" style:num-format=""><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab"/></style:list-level-properties></text:outline-level-style>`).join('')}</text:outline-style>`;
-    const fnConf = '<text:notes-configuration text:note-class="footnote" style:num-format="1" text:start-value="0" text:footnotes-position="page" text:start-numbering-at="document"/>';
+    const fnConf = '<text:notes-configuration text:note-class="footnote" style:num-format="1" text:start-value="0" text:footnotes-position="page" text:start-numbering-at="document"/><text:notes-configuration text:note-class="endnote" style:num-format="i" text:start-value="0"/>';
 
     /* ----- page layout ----- */
     const P = D.PAPER[D.page.size] || D.PAPER.A4; const land = D.page.orient === 'landscape';
