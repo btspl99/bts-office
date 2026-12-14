@@ -5,6 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; font-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' data: blob:">
 <title>BTS PDF</title>
 <link rel="stylesheet" href="common/base.css">
+<link rel="stylesheet" href="common/fonts.css">
 <link rel="stylesheet" href="pdf/pdf.css">
 <script src="common/icons.js"></script>
 <script src="common/updates.js"></script>
@@ -19,6 +20,7 @@
   <button class="file-tab">File</button>
   <button data-tab="home">Home</button>
   <button data-tab="comment">Comment</button>
+  <button data-tab="edit">Edit</button>
   <button data-tab="fill">Fill &amp; Sign</button>
   <button data-tab="organize">Organize</button>
   <button data-tab="tools">Tools</button>
@@ -30,6 +32,7 @@
     <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg" data-cmd="open" data-icon="folder-open" title="Open a PDF (Ctrl+O)"><span>Open</span></button>
       <button class="rb lg needs-doc" data-cmd="print" data-icon="printer" title="Print (Ctrl+P)"><span>Print</span></button>
+      <button class="rb lg" data-cmd="tools-hub" data-icon="layout-grid" title="All tools: edit, protect, convert, compare and more (Ctrl+Shift+T)"><span>All tools</span></button>
     </div><div class="rgroup-label">File</div></div>
 
     <div class="rgroup needs-doc"><div class="rgroup-body">
@@ -132,6 +135,51 @@
     </div><div class="rgroup-label">Edit</div></div>
   </section>
 
+  <!-- ================= EDIT ================= -->
+  <section class="ribbon-panel" data-panel="edit">
+    <div class="rgroup needs-doc"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="tool" data-tool="edit" data-icon="pencil-line" title="Edit text and images: click text to change it, click a picture to move, resize or delete it"><span>Edit text &amp; images</span></button>
+      <div class="rstack tight">
+        <button class="rb md" data-cmd="edit-add-text" data-icon="type" title="Add new text in any font (Hindi and Marathi too)">Add text</button>
+        <button class="rb md" data-cmd="add-image" data-icon="image-plus" title="Add a picture, logo or stamp">Add picture</button>
+      </div>
+    </div><div class="rgroup-label">Edit</div></div>
+
+    <div class="rgroup needs-doc"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="tool" data-tool="redact" data-icon="square-x" title="Mark for redaction: drag over text or pictures to remove them for good"><span>Redact</span></button>
+      <div class="rstack tight">
+        <button class="rb md" data-cmd="redact-search" data-icon="search" title="Find and redact words, phone numbers, Aadhaar, PAN or e-mail addresses">Find &amp; redact</button>
+        <button class="rb md" data-cmd="redact-apply" data-icon="check-check" title="Apply redactions: permanently remove what is marked">Apply redactions</button>
+      </div>
+    </div><div class="rgroup-label">Redact</div></div>
+
+    <div class="rgroup needs-doc"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="tool" data-tool="link" data-icon="link" title="Add or remove links: drag a box and link it to a website or a page"><span>Link</span></button>
+      <button class="rb lg" data-cmd="add-bookmark" data-icon="bookmark-plus" title="Add a bookmark for the current page"><span>Bookmark</span></button>
+    </div><div class="rgroup-label">Links</div></div>
+
+    <div class="rgroup needs-doc"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="watermark" data-icon="stamp" title="Watermark: text or picture across the pages"><span>Watermark</span></button>
+      <div class="rstack tight">
+        <button class="rb md" data-cmd="header-footer" data-icon="panel-top" title="Header &amp; footer: date, file name, page numbers at the top or bottom">Header &amp; footer</button>
+        <button class="rb md" data-cmd="page-numbers" data-icon="list-ordered" title="Page numbers like “Page 1 of 10”">Page numbers</button>
+        <button class="rb md" data-cmd="bates" data-icon="hash" title="Bates numbering for legal documents">Bates numbering</button>
+      </div>
+    </div><div class="rgroup-label">Page design</div></div>
+
+    <div class="rgroup needs-doc"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="crop" data-icon="crop" title="Crop pages: drag a box or remove white margins"><span>Crop</span></button>
+      <button class="rb lg" data-cmd="resize-pages" data-icon="scaling" title="Resize pages to A4, Letter, Legal or a custom size"><span>Resize pages</span></button>
+    </div><div class="rgroup-label">Pages</div></div>
+
+    <div class="rgroup needs-doc"><div class="rgroup-body">
+      <div class="rstack tight">
+        <button class="rb md" data-cmd="undo" data-icon="undo-2" title="Undo (Ctrl+Z)">Undo</button>
+        <button class="rb md" data-cmd="redo" data-icon="redo-2" title="Redo (Ctrl+Y)">Redo</button>
+      </div>
+    </div><div class="rgroup-label">History</div></div>
+  </section>
+
   <!-- ================= FILL & SIGN ================= -->
   <section class="ribbon-panel" data-panel="fill">
     <div class="rgroup needs-doc"><div class="rgroup-body">
@@ -197,19 +245,36 @@
   <!-- ================= TOOLS ================= -->
   <section class="ribbon-panel" data-panel="tools">
     <div class="rgroup"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="tools-hub" data-icon="layout-grid" title="All tools (Ctrl+Shift+T)"><span>All tools</span></button>
+    </div><div class="rgroup-label">Tools</div></div>
+    <div class="rgroup"><div class="rgroup-body">
       <button class="rb lg needs-doc" data-cmd="to-word" data-icon="file-type" title="Turn this PDF into a Word document you can edit"><span>PDF to Word</span></button>
-      <button class="rb lg" data-cmd="img2pdf" data-icon="images" title="Make a PDF from photos or scanned pictures"><span>Pictures to PDF</span></button>
-      <button class="rb lg needs-doc" data-cmd="page-image" data-icon="image" title="Save the current page as a PNG picture"><span>Page as image</span></button>
+      <button class="rb lg needs-doc" data-cmd="to-excel" data-icon="sheet" title="Turn the tables in this PDF into an Excel workbook"><span>PDF to Excel</span></button>
+      <button class="rb lg needs-doc" data-cmd="to-pptx" data-icon="presentation" title="Turn each page into a PowerPoint slide"><span>PDF to PowerPoint</span></button>
+      <div class="rstack tight">
+        <button class="rb md needs-doc" data-cmd="to-images" data-icon="images" title="Save pages as PNG or JPEG pictures (zip)">PDF to pictures</button>
+        <button class="rb md" data-cmd="img2pdf" data-icon="file-image" title="Make a PDF from photos or scanned pictures">Pictures to PDF</button>
+        <button class="rb md needs-doc" data-cmd="page-image" data-icon="image" title="Save the current page as a PNG picture">Page as image</button>
+      </div>
     </div><div class="rgroup-label">Convert</div></div>
     <div class="rgroup needs-doc"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="protect" data-icon="lock" title="Protect with a password (AES-256): password to open, and limits on printing, editing and copying"><span>Protect</span></button>
+      <div class="rstack tight">
+        <button class="rb md" data-cmd="unprotect" data-icon="lock-open" title="Remove the password (you need to know it)">Remove password</button>
+        <button class="rb md" data-cmd="flatten" data-icon="layers-2" title="Flatten form fields and comments into the page">Flatten</button>
+      </div>
+    </div><div class="rgroup-label">Protect</div></div>
+    <div class="rgroup needs-doc"><div class="rgroup-body">
+      <button class="rb lg" data-cmd="compare" data-icon="git-compare" title="Compare this PDF with another version and see the differences"><span>Compare</span></button>
+      <button class="rb lg" data-cmd="read-aloud" data-icon="audio-lines" title="Read aloud the selected text or the current page"><span>Read aloud</span></button>
+    </div><div class="rgroup-label">Review</div></div>
+    <div class="rgroup needs-doc"><div class="rgroup-body">
       <button class="rb lg" data-cmd="compress" data-icon="shrink" title="Make the PDF file smaller"><span>Compress</span></button>
-    </div><div class="rgroup-label">File size</div></div>
-    <div class="rgroup needs-doc"><div class="rgroup-body">
       <button class="rb lg" data-cmd="ocr" data-icon="scan-text" title="Read the text in scanned pages (English, Hindi, Marathi) so you can search and copy it"><span>Recognize text</span></button>
-      <button class="rb lg" data-cmd="copy-page-text" data-icon="clipboard-copy" title="Copy all text on the current page"><span>Copy page text</span></button>
-    </div><div class="rgroup-label">Text</div></div>
-    <div class="rgroup needs-doc"><div class="rgroup-body">
-      <button class="rb lg" data-cmd="properties" data-icon="info" title="Document properties"><span>Properties</span></button>
+      <div class="rstack tight">
+        <button class="rb md" data-cmd="copy-page-text" data-icon="clipboard-copy" title="Copy all text on the current page">Copy page text</button>
+        <button class="rb md" data-cmd="properties" data-icon="info" title="Document properties">Properties</button>
+      </div>
     </div><div class="rgroup-label">Document</div></div>
   </section>
 
@@ -260,6 +325,7 @@
             <button class="qa" data-cmd="start-fill"><span class="qa-ic" data-icon="signature" data-icon-size="22"></span><b>Fill &amp; sign</b><small>Forms, ticks, signature</small></button>
             <button class="qa" data-cmd="start-combine"><span class="qa-ic" data-icon="combine" data-icon-size="22"></span><b>Combine PDFs</b><small>Join several PDFs into one</small></button>
             <button class="qa" data-cmd="start-compress"><span class="qa-ic" data-icon="shrink" data-icon-size="22"></span><b>Compress</b><small>Shrink for uploads</small></button>
+            <button class="qa" data-cmd="start-tools"><span class="qa-ic" data-icon="layout-grid" data-icon-size="22"></span><b>All tools</b><small>Edit, protect, convert…</small></button>
           </div>
           <div class="recent-wrap hidden" id="recent-wrap"><h2>Recent PDFs</h2><div id="recent-list"></div></div>
         </div>

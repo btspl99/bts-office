@@ -333,15 +333,18 @@ export function markupFromSelection(type) {
 
 /* ---------------- floating selection toolbar ---------------- */
 let selPop = null;
+/** Extra selection actions registered by other modules: { key: { icon, title, run() } } */
+export const selActions = {};
 function showSelPop(x, y) {
   hideSelPop();
   selPop = document.createElement('div'); selPop.className = 'sel-pop';
-  selPop.innerHTML = [['highlight', 'highlighter', 'Highlight'], ['underline', 'underline', 'Underline'], ['strike', 'strikethrough', 'Strikeout'], ['copy', 'copy', 'Copy']]
+  selPop.innerHTML = [['highlight', 'highlighter', 'Highlight'], ['underline', 'underline', 'Underline'], ['strike', 'strikethrough', 'Strikeout'], ['copy', 'copy', 'Copy'], ...Object.entries(selActions).map(([k, v]) => [k, v.icon, v.title])]
     .map(([k, ic, t]) => `<button data-k="${k}" title="${t}">${icon(ic, 16)}</button>`).join('');
   selPop.addEventListener('mousedown', e => e.preventDefault());
   selPop.addEventListener('click', e => {
     const b = e.target.closest('[data-k]'); if (!b) return;
-    if (b.dataset.k === 'copy') { navigator.clipboard?.writeText(getSelection().toString()).then(() => BTS.toast('Copied')); hideSelPop(); }
+    if (selActions[b.dataset.k]) { selActions[b.dataset.k].run(); hideSelPop(); }
+    else if (b.dataset.k === 'copy') { navigator.clipboard?.writeText(getSelection().toString()).then(() => BTS.toast('Copied')); hideSelPop(); }
     else markupFromSelection(b.dataset.k);
   });
   document.body.appendChild(selPop);

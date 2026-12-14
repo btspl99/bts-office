@@ -2,6 +2,10 @@
 import { S, $, esc, loadPdfLib, hexToRgb01, NOTE, wrapText, measureHelv, baseViewport } from './state.js';
 import { nativeVp, markupLine, textLayout, noteLayout, arrowGeom, svgContent, TB, imagePdfMatrix } from './annotations.js';
 import * as Forms from './forms.js';
+import * as Protect from './protect.js';
+
+/** Changes kept outside the PDF bytes until a copy is built (bookmarks, links…): { pending(), apply(doc, L), reset() } */
+export const saveHooks = [];
 
 /* ======================= burn-in ======================= */
 const f2 = (n) => +(+n).toFixed(3);
@@ -131,11 +135,16 @@ async function embedImages(doc, page, p, cache) {
  *  opts.base: only fill in form answers (no annotations, no locking) — used before page changes / OCR. */
 export async function buildAnnotatedPdf(opts = {}) {
   const formWork = Forms.needsSave(opts.base);
-  if (opts.base && !formWork) return S.bytes;
-  if (!S.anns.length && !S.modified && !formWork) return S.bytes;
+  const hookWork = saveHooks.some(h => h.pending());
+  if (opts.base && !formWork && !hookWork && !S.encrypted) return S.bytes;
+  if (!S.anns.length && !S.modified && !formWork && !hookWork && !(opts.base && S.encrypted)) return S.bytes;
   const L = await loadPdfLib();
-  let doc;
-  try { doc = await L.PDFDocument.load(S.bytes, { updateMetadata: false }); }
+  let doc, src = S.bytes;
+  if (S.encrypted) {
+    try { src = await Protect.plainBytes(S.bytes); }
+    catch (e) { if (opts.base) throw new Error(e.message || 'This PDF is password-protected, so it can’t be changed.'); return rasterPdf(L); }
+  }
+  try { doc = await L.PDFDocument.load(src, { updateMetadata: false }); }
   catch (e) {
     if (e instanceof L.EncryptedPDFError || /encrypt/i.test(e.message)) {
       if (opts.base) throw new Error('This PDF is password-protected, so it can’t be changed.');
@@ -144,6 +153,8 @@ export async function buildAnnotatedPdf(opts = {}) {
     throw e;
   }
   if (formWork) await Forms.applyToDoc(doc, L, { flatten: !opts.base && S.form.lock });
+  for (const h of saveHooks) if (h.pending()) await h.apply(doc, L);
+  if (S.encrypted && opts.base && !formWork && !hookWork) return await doc.save({ useObjectStreams: false });
   if (opts.base || !S.anns.length) return await doc.save({ useObjectStreams: false });
   const pages = doc.getPages();
   const fontFor = makeFont(doc, L);
@@ -229,7 +240,7 @@ export function cleanupPrint() {
 }
 
 /* ======================= tools ======================= */
-const MIME = { pdf: 'application/pdf', png: 'image/png', txt: 'text/plain', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+const MIME = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', zip: 'application/zip', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt: 'text/plain', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
 /** Ask where to save and write the bytes. Returns the saved path (desktop), true (browser download) or false. */
 export async function saveBytes(name, bytes, label, ext, { quiet = false } = {}) {
   name = name.replace(/[/\\:*?"<>|]+/g, '-');
@@ -278,7 +289,7 @@ export async function pageImage(i) {
 export async function combineWith(otherBytes) {
   const L = await loadPdfLib();
   let a;
-  try { a = await L.PDFDocument.load(S.bytes); }
+  try { a = await L.PDFDocument.load(await buildBaseBytes()); }
   catch (e) { throw new Error('This PDF is password-protected, so pages can’t be added to it.'); }
   let b;
   try { b = await L.PDFDocument.load(otherBytes); }
