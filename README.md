@@ -67,7 +67,7 @@ Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing code.
 
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE). Third-party components keep their own licenses: Electron (MIT), electron-updater (MIT), HyperFormula (GPL-3.0), ExcelJS (MIT), SheetJS Community (Apache-2.0), docx (MIT), Mammoth (BSD-2), PptxGenJS (MIT), JSZip (MIT/GPL-3.0), PDF.js (Apache-2.0), pdf-lib (MIT), Chart.js (MIT), Lucide icons (ISC), and Figtree and the bundled slide fonts (SIL OFL 1.1).
+GPL-3.0-or-later. See [LICENSE](LICENSE). Third-party components keep their own licenses: Electron (MIT), electron-updater (MIT), HyperFormula (GPL-3.0), ExcelJS (MIT), SheetJS Community (Apache-2.0), docx (MIT), Mammoth (BSD-2), PptxGenJS (MIT), JSZip (MIT/GPL-3.0), PDF.js (Apache-2.0), pdf-lib (MIT), Chart.js (MIT), Lucide icons (ISC), officecrypto-tool (MIT), gifenc (MIT), the English thesaurus from LibreOffice built on WordNet 2.1 (WordNet License, © Princeton University; see app/dict/WordNet-LICENSE.txt), and Figtree and the bundled slide fonts (SIL OFL 1.1).
 
 **Developer:** Bhoomiputra Tech Solutions Private Limited ([btspl.tech](https://btspl.tech)).
 
