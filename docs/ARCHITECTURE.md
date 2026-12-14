@@ -86,3 +86,8 @@ Updates panel on File ▸ Options & about. Overrides: env `BTS_UPDATE_URL`, or `
   `BTS.userName` (File ▸ Options) is the default author and the name to use for comments and tracked changes.
 * **Version history:** every save of .docx/.xlsx/.pptx is copied by `main.js` to `userData/versions/` (last 30 per file). File ▸ Info lists them;
   clicking one opens it as a copy in a new window. Nothing for apps to do.
+
+## 1.4 modules
+- **Password-protected files** — `main/officecrypt.js` (officecrypto-tool, ECMA-376 agile) via `bts.ext('office-decrypt'|'office-encrypt', {data, password})`; `BTS.filePassword` is applied in `writeOut` for docx/xlsx/pptx.
+- **Sheets** — widgets.js (checkboxes `st.chk`, list chips `dv.chips/colors`), quick.js (Quick Analysis, preview via `wb.begin`/`wb.abort`), chartsx.js (treemap/sunburst/funnel/boxWhisker), audit.js (Watch Window `wb.watches`, Evaluate Formula), history.js (`wb.changes`), solver.js (`s.solver`), getdata.js (`wb.queries`), slicers.js (`s.slicers`), sync.js (New Window over BroadcastChannel). Split panes are stored as `s.freeze = {split:true, hy, wx, sy, sx}`.
+- **Slides** — morph.js, designer.js, zoom.js, ink.js (Draw tab), record.js (camera/mic/screen; screen sources from `main/capture.js`), subtitles.js (BTSVoice), links.js, gif.js (vendor/gifenc.js).
