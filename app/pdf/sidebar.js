@@ -1,6 +1,7 @@
 /* BTS PDF — left sidebar: page thumbnails and document outline (bookmarks) */
-import { S, $, $$, esc, baseViewport } from './state.js';
-import { goTo, goToDest, hooks } from './viewer.js';
+import { S, $, $$, baseViewport } from './state.js';
+import { goTo, hooks } from './viewer.js';
+import * as Bookmarks from './bookmarks.js';
 
 const SB = { pane: 'thumbs', open: false, io: null, outlineLoaded: false, token: 0 };
 const THUMB_W = 132;
@@ -87,38 +88,9 @@ function markCurrent(i, scroll) {
 hooks.current.push(i => markCurrent(i, true));
 
 /* ---------------- outline ---------------- */
-async function buildOutline() {
-  if (SB.outlineLoaded || !S.doc) return;
-  SB.outlineLoaded = true;
-  const host = $('#outline');
-  host.innerHTML = '<div class="sb-empty">Loading…</div>';
-  let ol = null;
-  try { ol = await S.doc.getOutline(); } catch {}
-  if (!ol || !ol.length) {
-    host.innerHTML = `<div class="sb-empty">${icon('list-tree', 28)}<b>No bookmarks</b><span>This PDF doesn’t have a table of contents.</span></div>`;
-    return;
-  }
-  host.innerHTML = '';
-  host.appendChild(tree(ol, 0));
-}
-function tree(items, depth) {
-  const ul = document.createElement('ul'); ul.className = 'ol-list'; ul.setAttribute('role', depth ? 'group' : 'tree');
-  for (const it of items) {
-    const li = document.createElement('li'); li.setAttribute('role', 'treeitem');
-    const kids = it.items && it.items.length;
-    const open = depth < 1;
-    li.innerHTML = `<div class="ol-row" style="padding-left:${6 + depth * 14}px">${kids ? `<button class="ol-tw" aria-label="Expand">${icon('chevron-right', 14)}</button>` : '<span class="ol-tw sp"></span>'}<button class="ol-t" title="${esc(it.title)}" style="${it.bold ? 'font-weight:700;' : ''}${it.italic ? 'font-style:italic;' : ''}">${esc(it.title || 'Untitled')}</button></div>`;
-    if (kids) { li.appendChild(tree(it.items, depth + 1)); if (open) li.classList.add('open'); li.setAttribute('aria-expanded', open); }
-    $('.ol-t', li).addEventListener('click', () => {
-      $$('#outline .ol-row.cur').forEach(r => r.classList.remove('cur'));
-      $('.ol-row', li).classList.add('cur');
-      if (it.dest) goToDest(it.dest);
-      else if (it.url) window.bts?.openExternal ? bts.openExternal(it.url) : window.open(it.url);
-    });
-    if (kids) $('.ol-tw', li).addEventListener('click', () => { li.classList.toggle('open'); li.setAttribute('aria-expanded', li.classList.contains('open')); });
-    ul.appendChild(li);
-  }
-  return ul;
+function buildOutline() {
+  if (!S.doc) return;
+  Bookmarks.render().catch(e => console.warn(e));
 }
 
 export function resetSidebar() {

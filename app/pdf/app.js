@@ -12,6 +12,18 @@ import * as Compress from './compress.js';
 import * as Images from './images.js';
 import * as OCR from './ocr.js';
 import * as Word from './word.js';
+import * as DT from './doctools.js';
+import * as Protect from './protect.js';
+import * as Edit from './edit.js';
+import * as Redact from './redact.js';
+import * as Stamps from './stamps.js';
+import * as Pages from './pages.js';
+import * as Convert from './convert.js';
+import * as Compare from './compare.js';
+import * as Bookmarks from './bookmarks.js';
+import * as Read from './readaloud.js';
+import * as Flatten from './flatten.js';
+import * as Hub from './toolshub.js';
 
 const ASSETS = {
   standardFontDataUrl: new URL('../vendor/pdfjs/standard_fonts/', import.meta.url).href,
@@ -22,24 +34,18 @@ const ASSETS = {
 };
 
 /* ======================= loading ======================= */
-function askPassword(wrong) {
-  return BTS.dialog({
-    title: wrong ? 'Incorrect password' : 'Password required',
-    body: `<p style="margin:2px 0 12px;max-width:380px;line-height:1.5;color:var(--ink-2)">${wrong ? 'That password didn’t work. Please try again.' : 'This PDF is protected. Enter its password to open it.'}</p>
-           <div class="field"><label for="pdf-pw">Password</label><input id="pdf-pw" type="password" autocomplete="off"></div>`,
-    buttons: [{ label: 'Cancel', value: null }, { label: 'Open', primary: true, value: (r) => $('#pdf-pw', r).value }],
-  });
-}
 
 async function openBytes(bytes, { keepAnns = false, keepView = false } = {}) {
   const prevCur = S.cur, prevScale = S.scale, prevFit = S.fit;
   const task = pdfjsLib.getDocument({ data: bytes.slice(), ...ASSETS });   // pdf.js transfers the buffer — keep our copy
-  let cancelled = false;
+  let cancelled = false, tries = 0, typed = null;
+  const wasEncrypted = S.encrypted;
   S.encrypted = false;
   task.onPassword = async (update, reason) => {
     S.encrypted = true;
-    const pw = await askPassword(reason === pdfjsLib.PasswordResponses.INCORRECT_PASSWORD);
-    if (pw == null) { cancelled = true; task.destroy(); } else update(pw);
+    const wrong = reason === pdfjsLib.PasswordResponses.INCORRECT_PASSWORD; if (wrong) tries++;
+    const pw = await Protect.askOpenPassword(S.fileName, wrong, tries);
+    if (pw == null) { cancelled = true; task.destroy(); } else { typed = pw; update(pw); }
   };
   let doc;
   try { doc = await task.promise; }
@@ -48,9 +54,12 @@ async function openBytes(bytes, { keepAnns = false, keepView = false } = {}) {
     if (err?.name === 'InvalidPDFException') throw new Error('it isn’t a valid PDF file, or it is damaged');
     throw err;
   }
-  closeDoc({ keepAnns });
+  closeDoc({ keepAnns, keepView });
   S.doc = doc; S.loadingTask = task; S.bytes = bytes;
+  if (typed != null) S.password = typed;
   try { const md = await doc.getMetadata(); S.meta = md; S.encrypted ||= !!md?.info?.IsEncrypted; } catch { S.meta = null; }
+  IO.saveHooks.forEach(h => h.reset?.());     // the new bytes already contain anything the hooks had pending
+  if (!keepView) await Protect.afterOpen(); else { void wasEncrypted; Protect.updateBadge(); }
   const hadForm = S.form.has;
   await Forms.detect();
   if (S.form.has && !hadForm && !keepView) setTimeout(() => BTS.toast(`This PDF is a form — click a box to fill it in (${Forms.fieldCount()} fields)`, { ms: 3800 }), 400);
@@ -68,7 +77,10 @@ async function openBytes(bytes, { keepAnns = false, keepView = false } = {}) {
   updateToolUI();
 }
 
-function closeDoc({ keepAnns = false } = {}) {
+function closeDoc({ keepAnns = false, keepView = false } = {}) {
+  if (Edit.active()) Edit.stop(false);
+  if (!keepView) { Redact.reset(); Compare.close(); Read.stop(true); }
+  if (!keepView && (S.tool === 'redact' || S.tool === 'link' || S.tool === 'edit')) setTool('text');
   V.teardown();
   Find.resetFind();
   SB.resetSidebar();
@@ -81,7 +93,7 @@ function closeDoc({ keepAnns = false } = {}) {
 
 function newDocument() {
   closeDoc();
-  S.bytes = null; S.modified = false; S.rot = 0; S.fileName = '';
+  S.bytes = null; S.modified = false; S.rot = 0; S.fileName = ''; S.password = null; S.security = null; S.secInfo = null; DT.resetDocHistory(); Protect.updateBadge();
   document.body.classList.add('nodoc');
   BTS.setTitle(BTS.cfg.defaultTitle); BTS.filePath = null; BTS.markClean();
   $('#pg-input').value = ''; $('#pg-total').textContent = '/ 0';
@@ -121,10 +133,14 @@ function setTool(t, customHint) {
   if (S.tool === t && t !== 'text' && t !== 'stamp') t = 'text';         // clicking an active tool turns it off
   if (t !== 'stamp') Sign.stopPlacing();
   A.closeTextEditor();
+  const was = S.tool;
   S.tool = t; document.body.dataset.tool = t;
+  if (was === 'edit' && t !== 'edit') Edit.stop(true);
+  if (t === 'edit') { if (!S.doc) { S.tool = 'text'; document.body.dataset.tool = 'text'; return; } Edit.start(); }
+  Redact.onToolChange(); Bookmarks.onToolChange();
   if (MARKUP.has(t) && getSelection().toString().trim()) A.markupFromSelection(t);
   updateToolUI();
-  const hint = customHint || { highlight: 'Select text to highlight it', underline: 'Select text to underline it', strike: 'Select text to strike it out', note: 'Click on the page to add a sticky note', textbox: 'Click on the page to type', pen: 'Draw on the page · hold Shift for straight shapes', rect: 'Drag to draw a rectangle · Shift for a square', ellipse: 'Drag to draw an ellipse · Shift for a circle', arrow: 'Drag to draw an arrow · Shift snaps to 45°', eraser: 'Click or drag over annotations to remove them', hand: 'Drag to move around the page' }[t];
+  const hint = customHint || { highlight: 'Select text to highlight it', underline: 'Select text to underline it', strike: 'Select text to strike it out', note: 'Click on the page to add a sticky note', textbox: 'Click on the page to type', pen: 'Draw on the page · hold Shift for straight shapes', rect: 'Drag to draw a rectangle · Shift for a square', ellipse: 'Drag to draw an ellipse · Shift for a circle', arrow: 'Drag to draw an arrow · Shift snaps to 45°', eraser: 'Click or drag over annotations to remove them', hand: 'Drag to move around the page', edit: 'Click text or a picture to change it', redact: 'Drag over anything you want to remove for good', link: 'Drag a box to make a link · click × on a link to remove it' }[t];
   BTS.setStatus('tool', hint ? `<span class="tool-hint">${icon('info', 14)}${esc(hint)}</span>` : '');
 }
 function currentColorKey() {
@@ -290,8 +306,8 @@ function onCommand(cmd, el) {
     case 'width': { const w = +el.value; S.width = w; A.setWidthOfSelected(w); return; }
     case 'delete-annot': return A.deleteSelected();
     case 'clear-page': return A.clearPage(S.cur);
-    case 'undo': return S.doc && A.undo();
-    case 'redo': return S.doc && A.redo();
+    case 'undo': return S.doc && undo();
+    case 'redo': return S.doc && redo();
     case 'mode': return setMode(el.dataset.mode);
     case 'sidebar': return S.doc || el.dataset.pane ? SB.showSidebar(el.dataset.pane, true) : null;
     case 'sidebar-pane': return SB.showSidebar(el.dataset.pane);
@@ -328,8 +344,44 @@ function onCommand(cmd, el) {
     case 'start-compress': return guard(openThen(() => Compress.compressDialog()));
     case 'start-fill': return guard(openThen(() => Forms.startFilling()));
     case 'start-ocr': return guard(openThen(() => OCR.ocrDialog()));
+    case 'tools-hub': return Hub.open();
+    case 'edit-pdf': return setTool('edit');
+    case 'edit-add-text': if (S.tool !== 'edit') setTool('edit'); return setTimeout(() => $('#ed-bar [data-ed="add"]')?.click(), 50);
+    case 'redact-tool': return setTool('redact');
+    case 'redact-search': return guard(Redact.searchDialog());
+    case 'redact-apply': if (!S.redact.length) return BTS.toast('Mark something to redact first'); setTool('redact'); return setTimeout(() => $('#rd-bar [data-rd="apply"]')?.click(), 30);
+    case 'link-tool': return setTool('link');
+    case 'add-bookmark': return guard(Bookmarks.addBookmark());
+    case 'watermark': return guard(Stamps.watermarkDialog());
+    case 'header-footer': return guard(Stamps.headerFooterDialog());
+    case 'page-numbers': return guard(Stamps.pageNumbersDialog());
+    case 'bates': return guard(Stamps.batesDialog());
+    case 'crop': return guard(Pages.cropTool());
+    case 'resize-pages': return guard(Pages.resizeDialog());
+    case 'to-excel': return guard(Convert.toExcel());
+    case 'to-pptx': return guard(Convert.toPowerPoint());
+    case 'to-images': return guard(Convert.toImages());
+    case 'compare': return guard(Compare.compareDialog());
+    case 'protect': return guard(Protect.protectDialog());
+    case 'unprotect': return guard(Protect.removeDialog());
+    case 'flatten': return guard(Flatten.flattenDialog());
+    case 'read-aloud': return Read.active() ? Read.stop() : guard(Read.start());
+    case 'start-tools': return Hub.open();
     case 'properties': return BTS.dialog({ title: 'Document properties', body: infoHTML(), buttons: [{ label: 'Close', primary: true, value: true }], width: 520 });
   }
+}
+
+/* ======================= undo across annotations and document tools ======================= */
+function undo() {
+  if (Edit.active()) return Edit.undo();
+  if (S.undo.length) return A.undo();
+  if (DT.canUndoDoc()) return DT.guard(() => DT.undoDoc());
+  BTS.toast('Nothing to undo');
+}
+function redo() {
+  if (S.redo.length) return A.redo();
+  if (DT.canRedoDoc()) return DT.guard(() => DT.redoDoc());
+  BTS.toast('Nothing to redo');
 }
 
 /* ======================= keyboard ======================= */
@@ -337,6 +389,7 @@ function onKey(e) {
   const mod = e.ctrlKey || e.metaKey;
   const k = e.key;
   if (mod && !e.altKey && k.toLowerCase() === 'f') { e.preventDefault(); Find.openFind(); return; }
+  if (mod && e.shiftKey && k.toLowerCase() === 't') { e.preventDefault(); Hub.open(); return; }
   if (!S.doc) return;
   if (mod && (k === '=' || k === '+')) { e.preventDefault(); BTS.setZoom(BTS.zoom + zoomStep(1)); return; }
   if (mod && k === '-') { e.preventDefault(); BTS.setZoom(BTS.zoom - zoomStep(-1)); return; }
@@ -345,8 +398,8 @@ function onKey(e) {
   if (mod && k === '2') { e.preventDefault(); V.applyFit('width'); return; }
   if (mod && e.shiftKey && k.toLowerCase() === '+') { e.preventDefault(); V.rotate(90); return; }
   if (isTyping(e.target) || $('.modal-back') || $('#backstage.open')) return;
-  if (mod && !e.shiftKey && k.toLowerCase() === 'z') { e.preventDefault(); A.undo(); return; }
-  if (mod && (k.toLowerCase() === 'y' || (e.shiftKey && k.toLowerCase() === 'z'))) { e.preventDefault(); A.redo(); return; }
+  if (mod && !e.shiftKey && k.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+  if (mod && (k.toLowerCase() === 'y' || (e.shiftKey && k.toLowerCase() === 'z'))) { e.preventDefault(); redo(); return; }
   if (mod && k.toLowerCase() === 'g') { e.preventDefault(); Find.step(e.shiftKey ? -1 : 1); return; }
   if (mod || e.altKey) return;
   const v = $('#viewer');
@@ -384,15 +437,20 @@ BTS.init({
   saveFormats: [{ ext: 'pdf', label: 'PDF with annotations', icon: 'file-text', hint: 'A copy of the PDF with your highlights, drawings and notes added' }],
   openAccept: '.pdf,application/pdf',
   minZoom: 10, maxZoom: 500, zoom: 100,
-  shortcuts: [['PgUp / PgDn', 'Previous / next page'], ['Home / End', 'First / last page'], ['Ctrl+wheel', 'Zoom'], ['Ctrl+0 / Ctrl+2', 'Fit page / fit width'], ['H · P · N · T · E · V', 'Highlight · pen · note · text · eraser · select'], ['Delete', 'Delete selected annotation'], ['F11', 'Full screen reading']],
+  shortcuts: [['Ctrl+Shift+T', 'All tools'], ['PgUp / PgDn', 'Previous / next page'], ['Home / End', 'First / last page'], ['Ctrl+wheel', 'Zoom'], ['Ctrl+0 / Ctrl+2', 'Fit page / fit width'], ['H · P · N · T · E · V', 'Highlight · pen · note · text · eraser · select'], ['Delete', 'Delete selected annotation'], ['F11', 'Full screen reading']],
   blankThumb: `<div style="display:grid;place-items:center;gap:6px;color:var(--ink-3)">${icon('book-open', 34)}<small>Close PDF</small></div>`,
   onCommand,
   async load(f) {
     const bytes = f.data instanceof Uint8Array ? f.data : new Uint8Array(f.data);
-    S.modified = false; S.rot = 0; S.fileName = f.name;
+    S.modified = false; S.rot = 0; S.fileName = f.name; S.password = null; S.encrypted = false; DT.resetDocHistory();
     await openBytes(bytes);
   },
-  async save() { if (!S.doc) throw new Error('No PDF is open'); A.closeTextEditor(); A.closeNotePopup(); return IO.buildAnnotatedPdf(); },
+  async save() {
+    if (!S.doc) throw new Error('No PDF is open');
+    A.closeTextEditor(); A.closeNotePopup();
+    await Edit.commitPending();
+    return Protect.finishSave(await IO.buildAnnotatedPdf());
+  },
   newDocument,
   hasContent: () => !!S.doc,
   exportPDF: async () => { A.closeTextEditor(); A.closeNotePopup(); return IO.preparePrint(); },
@@ -425,6 +483,10 @@ BTS.print = async () => { if (!S.doc) { BTS.closeBackstage(); return BTS.toast('
 // wiring
 Object.assign(APP, { openBytes, setTool, goTo: (i) => V.goTo(i), updateStatus });
 A.initInteractions();
+Edit.init();
+Redact.init();
+Bookmarks.init();
+Bookmarks.initLinks();
 Sign.initPlacing();
 Find.initFind();
 const sidePref = SB.initSidebar();
@@ -471,4 +533,4 @@ setTool('text');
 fillRecent();
 
 // testing / debugging handle
-window.BTSPDF = { S, V, A, Find, SB, IO, Forms, Sign, Org, Compress, Images, OCR, Word, setTool, setMode, openBytes, toggleDarkRead, setFullscreen };
+window.BTSPDF = { S, V, A, Find, SB, IO, Forms, Sign, Org, Compress, Images, OCR, Word, DT, Protect, Edit, Redact, Stamps, Pages, Convert, Compare, Bookmarks, Read, Flatten, Hub, undo, redo, setTool, setMode, openBytes, toggleDarkRead, setFullscreen };

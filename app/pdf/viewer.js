@@ -306,7 +306,7 @@ export function setScale(scale, { cx, cy, fit = null } = {}) {
 }
 
 export function fitScale(kind) {
-  const v = viewer(); if (!S.doc) return S.scale;
+  const v = viewer(); if (!S.doc || !S.pages.length) return S.scale;
   const cs = getComputedStyle(pagesEl());
   const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 4;
   const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
