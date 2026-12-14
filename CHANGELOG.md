@@ -2,6 +2,13 @@
 
 Release notes live in [`website/releases.json`](website/releases.json). That one file feeds the website, the in-app "What's new" note and the GitHub Release. This file summarises the same notes.
 
+## 1.4.0 (2026-12-14)
+- Password-protected files: open Word, Excel and PowerPoint files that need a password, and add, change or remove a password from File > Info. The file stays protected every time you save, and it opens in Microsoft Office too.
+- PDF: edit text and pictures, true redaction (find phone, Aadhaar and PAN numbers and remove them for good), password protection, watermark, header and footer, page numbers and Bates numbering, crop and resize pages, PDF to Excel, pictures or PowerPoint, compare two PDFs, edit bookmarks and links, read aloud, flatten, and an All tools page.
+- Docs: compare two documents, a thesaurus (Shift+F7), bookmarks and cross-references, an index, endnotes, line numbers, envelopes and label sheets, form controls (tick boxes, drop-downs, date pickers), Outline view, and Read mode with an immersive reader.
+- Sheets: slicers, checkboxes in cells, coloured drop-down chips, Quick Analysis (Ctrl+Q), treemap, sunburst, funnel and box & whisker charts, Solver, Get Data from CSV, JSON, XML or another workbook, Watch Window, Evaluate Formula, split panes, a second window on the same workbook, cell edit history, and sort or filter by colour.
+- Slides: Morph transition, Designer layout ideas, Summary, Section and Slide Zoom, a Draw tab with pens, highlighter, ruler and Ink to Shape, screen, camera and microphone recording, video and audio on slides, live subtitles in English and Hindi, links and action buttons, animated GIF export, and collapsible sections.
+
 ## 1.3.2 (2026-12-11)
 - Paste from Excel works properly: copied cells now paste as a real table with their formatting — in Sheets as cells (with number formats such as ₹, bold, fills, borders, merged cells and column widths), in Docs and Slides as a table.
 - The Paste button and right-click Paste now keep Excel's formatting too, and Docs and Slides paste an editable table instead of a picture of the cells.
