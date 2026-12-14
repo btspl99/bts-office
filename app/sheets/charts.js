@@ -216,13 +216,13 @@
     cfg.options.plugins.title.font.size = Math.round(15 * Math.max(.6, Math.min(z, 2)));
     el.style.background = cfg._bg;
     const th = STheme.cur(); STheme.fontReady(th.body, false, false); STheme.fontReady(th.head, true, false);
-    if (inst && inst.config.type === cfg.type) {
+    if (inst && inst.config.type === cfg.type && inst.$btsType === ch.type) {
       inst.data = cfg.data; inst.options = cfg.options; inst.config.plugins = cfg.plugins;
       inst.resize(w, h); inst.update('none');
     } else {
       if (inst) inst.destroy();
       canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; canvas.width = w; canvas.height = h;
-      inst = new Chart(canvas, cfg); Charts.instances.set(ch.id, inst);
+      inst = new Chart(canvas, cfg); inst.$btsType = ch.type; Charts.instances.set(ch.id, inst);
     }
   }
   Charts.refreshAll = () => { Charts.renderSheet(); };

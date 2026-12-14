@@ -117,7 +117,7 @@
       if (o.v === 'bottom') delete o.v;
       if (al.wrapText) o.wrap = true; if (al.indent) o.indent = al.indent;
     }
-    if (st.numFmt && st.numFmt !== 'General') o.nf = st.numFmt;
+    if (st.numFmt && st.numFmt !== 'General') { if (st.numFmt === Widgets.CHK_NF) o.chk = true; else o.nf = st.numFmt; }
     if (st.protection && st.protection.locked === false) o.locked = false;
     if (st.protection && st.protection.hidden) o.fh = true;
     return o;
@@ -226,10 +226,11 @@
       if (tf) { const t = STheme.readThemeXML(await tf.async('string')); const hit = STheme.byFonts(t.head, t.body, t.accents.every(Boolean) ? t.accents : null); if (hit) wb.theme = hit.id; else if (t.body && t.accents.every(Boolean)) { const base = STheme.byFonts(t.head, t.body) || STheme.get('office'); wb.theme = base.id; const over = {}; if (t.accents.join() !== base.accents.join()) Object.assign(over, { accents: t.accents, dk2: t.dk2 || base.dk2, lt2: t.lt2 || base.lt2 }); if (t.head !== base.head || t.body !== base.body) Object.assign(over, { head: t.head || base.head, body: t.body || base.body }); if (Object.keys(over).length) wb.themeOver = over; } }
       const wx = zip && zip.file('xl/workbook.xml'); if (wx) { const x = await wx.async('string'); const m = /<workbookProtection\b([^>]*)\/?>/.exec(x); if (m && /lockStructure="(1|true)"/.test(m[1])) { const at = (n) => (new RegExp(`\\b${n}="([^"]*)"`).exec(m[1]) || [])[1]; wbProt = { hash: at('workbookHashValue') ? { algorithmName: at('workbookAlgorithmName') || 'SHA-512', hashValue: at('workbookHashValue'), saltValue: at('workbookSaltValue'), spinCount: +at('workbookSpinCount') || 100000 } : at('workbookPassword') ? { algorithmName: 'legacy', password: at('workbookPassword') } : null }; } }
     } catch (e) { console.warn('theme', e); }
-    if (meta && meta.book) { const b = meta.book; if (b.theme) wb.theme = b.theme; wb.themeOver = b.themeOver || null; wb.customStyles = b.customStyles || []; wb.styleMods = b.styleMods || {}; wb.scenarios = b.scenarios || []; if (+b.defSize) wb.defSize = +b.defSize; }
+    if (meta && meta.book) { const b = meta.book; if (b.theme) wb.theme = b.theme; wb.themeOver = b.themeOver || null; wb.customStyles = b.customStyles || []; wb.styleMods = b.styleMods || {}; wb.scenarios = b.scenarios || []; if (+b.defSize) wb.defSize = +b.defSize; wb.watches = b.watches || []; wb.changes = b.changes || []; wb.queries = b.queries || []; }
     wb.protectStructure = wbProt || (meta && meta.book && meta.book.protectStructure) || null;
     // tables (read from the zip; see sanitizeForExcelJS)
     let zipTables = new Map(); try { zipTables = await tablesFromZip(zip, paths); } catch (e) { console.warn('tables', e); }
+    let xlChecks = new Map(); try { xlChecks = await Widgets.readExcelCheckboxes(zip, paths); } catch (e) { console.warn('checkboxes', e); }
     const allTables = []; for (const [sheet, list] of zipTables) for (const t of list) { t.sheet = sheet; t.g = SU.parseRange(t.ref); allTables.push(t); }
     // document properties
     try { BTS.setProps({ title: X.title || '', subject: X.subject || '', author: X.creator || '', company: X.company || '', keywords: X.keywords || '', comments: X.description || '', category: X.category || '' }); } catch { }
@@ -267,7 +268,10 @@
       if (ws.properties && ws.properties.defaultColWidth) { /* ignore: keep our default */ }
       const merges = (ws.model.merges || []).map(m => SU.parseRange(m)).filter(Boolean);
       const v = (ws.views || [])[0] || {};
-      const freeze = v.state === 'frozen' ? { r: v.ySplit || 0, c: v.xSplit || 0 } : { r: 0, c: 0 };
+      let freeze = v.state === 'frozen' ? { r: v.ySplit || 0, c: v.xSplit || 0 } : { r: 0, c: 0 };
+      if (v.state === 'split' && (v.xSplit || v.ySplit)) freeze = { r: 0, c: 0, split: true, hy: Math.max(0, (v.ySplit || 0) / 15 - SU.DEF_H), wx: Math.max(0, (v.xSplit || 0) / 15 - 40), sy: 0, sx: 0 };
+      if (sm.split) freeze = { ...sm.split, r: 0, c: 0, split: true };
+      { const xc = xlChecks.get(ws.name); if (xc) for (const k of xc) styles.set(k, { ...(styles.get(k) || {}), chk: true }); }
       const tabColor = ws.properties && ws.properties.tabColor ? fromColor(ws.properties.tabColor, null) : null;
       // data validation
       const validations = [];
@@ -351,18 +355,19 @@
       const metaObj = { styles, links, comments, colW, hiddenC, rowH, hiddenR, merges, freeze, tabColor, validations, cf, images, page, filter, tables, charts: (sm.charts || []).map(c => ({ ...c })), showGrid: v.showGridLines !== false, outlineR, outlineC, sparklines, threads, pivots: sm.pivots || [], allowRanges: (sm.allowRanges || []), protection };
       if (sm.showGrid !== undefined) metaObj.showGrid = sm.showGrid;
       if (sm.protected || prot) metaObj.protected = true;
-      if (sm.validationsExtra) for (const x of sm.validationsExtra) { const dv = metaObj.validations.find(d => d.range.r0 === x.r0 && d.range.c0 === x.c0); if (dv) dv.promptTitle = x.promptTitle; }
+      if (sm.validationsExtra) for (const x of sm.validationsExtra) { const dv = metaObj.validations.find(d => d.range.r0 === x.r0 && d.range.c0 === x.c0); if (dv) { if (x.promptTitle) dv.promptTitle = x.promptTitle; if (x.chips) { dv.chips = true; dv.colors = x.colors || {}; } } }
+      if (sm.slicers) metaObj.slicers = sm.slicers; if (sm.solver) metaObj.solver = sm.solver;
       if (sm.hiddenR) metaObj.hiddenR = new Set(sm.hiddenR);
       sheets.push({ name, data: dataArr, meta: metaObj });
     }
     if (!sheets.length) sheets.push({ name: 'Sheet1', data: [], meta: {} });
     const names = [];
     try { for (const n of (X.definedNames.model || [])) { if (!n.name || n.name.startsWith('_xlnm') || n.localSheetId !== undefined) continue; if (n.ranges && n.ranges.length === 1) names.push({ name: n.name, expression: '=' + n.ranges[0] }); } } catch (e) { console.warn(e); }
-    const theme = wb.theme, over = wb.themeOver, cst = wb.customStyles, mods = wb.styleMods, scen = wb.scenarios, ps = wb.protectStructure;
+    const theme = wb.theme, over = wb.themeOver, cst = wb.customStyles, mods = wb.styleMods, scen = wb.scenarios, ps = wb.protectStructure, wat = wb.watches, chg = wb.changes, qs = wb.queries;
     IO.buildWorkbook(wb, sheets, names);
-    Object.assign(wb, { theme, themeOver: over, customStyles: cst, styleMods: mods, scenarios: scen, protectStructure: ps });
+    Object.assign(wb, { theme, themeOver: over, customStyles: cst, styleMods: mods, scenarios: scen, protectStructure: ps, watches: wat || [], changes: chg || [], queries: qs || [] });
     // re-apply filter visibility
-    wb.sheets.forEach(s => { if (s.filter && Object.keys(s.filter.cols || {}).length) { wb.begin('x'); A.applyFilter(s); wb.tx = null; wb.txDepth = 0; } });
+    wb.sheets.forEach(s => { if (s.filter && Object.keys(s.filter.cols || {}).length || (s.slicers || []).some(x => x.sel)) { wb.begin('x'); A.applyFilter(s); wb.tx = null; wb.txDepth = 0; } });
     const act = X.views && X.views[0] && X.views[0].activeTab; if (act !== undefined && act < wb.sheets.length) wb.activeIndex = act;
   };
   function importCF(ws) {
@@ -382,6 +387,7 @@
         else if (rule.type === 'top10') out.push({ ...base, type: rule.bottom ? 'bottom' : 'top', n: rule.rank || 10, pct: !!rule.percent });
         else if (rule.type === 'aboveAverage') out.push({ ...base, type: rule.aboveAverage === false ? 'belowavg' : 'aboveavg' });
         else if (rule.type === 'dataBar') out.push({ ...base, type: 'bar', color: fromColor(rule.color, '#5B9BD5') });
+        else if (rule.type === 'iconSet') { const k = Object.keys(SU.ICON_SETS).find(x => SU.ICON_SETS[x].x === rule.iconSet) || '3arrows'; out.push({ ...base, type: 'icons', set: k }); }
         else if (rule.type === 'colorScale') out.push({ ...base, type: 'scale', colors: (rule.color || []).map(c => fromColor(c, '#FFFFFF')) });
         else if (rule.type === 'expression' && f[0]) out.push({ ...base, type: 'formula', formula: '=' + f[0] });
       }
@@ -438,6 +444,7 @@
     if (bT || bB || bL || bR) { o.border = {}; if (bT) o.border.top = b(bT); if (bB) o.border.bottom = b(bB); if (bL) o.border.left = b(bL); if (bR) o.border.right = b(bR); }
     if (st.h || st.v || st.wrap || st.indent) { o.alignment = {}; if (st.h) o.alignment.horizontal = st.h; if (st.v) o.alignment.vertical = st.v === 'middle' ? 'middle' : st.v; if (st.wrap) o.alignment.wrapText = true; if (st.indent) o.alignment.indent = st.indent; }
     if (st.nf) o.numFmt = st.nf;
+    if (st.chk) o.numFmt = Widgets.CHK_NF;
     if (st.locked === false || st.fh) o.protection = { locked: st.locked !== false, hidden: !!st.fh };
     return o;
   }
@@ -458,6 +465,7 @@
     for (const s of wb.sheets) {
       const views = [{ state: s.freeze.r || s.freeze.c ? 'frozen' : 'normal', xSplit: s.freeze.c || undefined, ySplit: s.freeze.r || undefined, showGridLines: s.showGrid, zoomScale: 100 }];
       if (!(s.freeze.r || s.freeze.c)) { delete views[0].xSplit; delete views[0].ySplit; }
+      if (s.freeze.split) { views[0] = { state: 'split', xSplit: s.freeze.wx ? Math.round((s.freeze.wx + 40) * 15) : 0, ySplit: s.freeze.hy ? Math.round((s.freeze.hy + SU.DEF_H) * 15) : 0, topLeftCell: 'A1', showGridLines: s.showGrid, zoomScale: 100 }; }
       const oR = s.outlineR.size ? Math.max(...s.outlineR.values()) : 0, oC = s.outlineC.size ? Math.max(...s.outlineC.values()) : 0;
       const ws = X.addWorksheet(s.name, { properties: { ...(s.tabColor ? { tabColor: { argb: toARGB(s.tabColor) } } : {}), ...(oR ? { outlineLevelRow: oR } : {}), ...(oC ? { outlineLevelCol: oC } : {}) }, views });
       const u = s.usedRangeAll();
@@ -536,10 +544,13 @@
           case 'aboveavg': case 'belowavg': r = { type: 'aboveAverage', aboveAverage: rule.type === 'aboveavg', style }; break;
           case 'formula': r = { type: 'expression', formulae: [String(rule.formula).replace(/^=/, '')], style }; break;
           case 'bar': r = { type: 'dataBar', minLength: 0, maxLength: 100, gradient: true, cfvo: [{ type: 'min' }, { type: 'max' }], color: { argb: toARGB(rule.color || '#5B9BD5') } }; break;
+          case 'icons': { const n = (SU.ICON_SETS[rule.set] || { n: 3 }).n; const cuts = n === 3 ? [0, 33, 67] : n === 4 ? [0, 25, 50, 75] : [0, 20, 40, 60, 80]; r = { type: 'iconSet', iconSet: (SU.ICON_SETS[rule.set] || { x: '3Arrows' }).x, showValue: true, cfvo: cuts.map(v => ({ type: 'percent', value: v })) }; break; }
           case 'scale': { const cols = rule.colors || ['#F8696B', '#FFEB84', '#63BE7B']; r = { type: 'colorScale', cfvo: cols.length === 3 ? [{ type: 'min' }, { type: 'percentile', value: 50 }, { type: 'max' }] : [{ type: 'min' }, { type: 'max' }], color: cols.map(c => ({ argb: toARGB(c) })) }; break; }
         }
         if (r) { r.priority = prio++; try { ws.addConditionalFormatting({ ref, rules: [r] }); } catch (e) { console.warn(e); } }
       }
+      // drop-down chips: other apps see the option colours as "equal to" colour rules (BTS reads the chips back from the metadata)
+      for (const dv of s.validations) if (dv.type === 'list' && dv.chips && dv.colors) { const ref = SU.rangeStr({ ...dv.range, r1: Math.min(dv.range.r1, 1048575), c1: Math.min(dv.range.c1, 16383) }); for (const [opt, col] of Object.entries(dv.colors)) { if (!col || col.toUpperCase() === '#E8EAED') continue; try { ws.addConditionalFormatting({ ref, rules: [{ type: 'cellIs', operator: 'equal', formulae: ['"' + String(opt).replace(/"/g, '""') + '"'], style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: toARGB(col) } } }, priority: prio++ }] }); } catch (e) { console.warn(e); } } }
       // filter, page setup
       if (s.filter && !(s.filter.tableId && s.tables.some(t => t.id === s.filter.tableId))) ws.autoFilter = SU.rangeStr(s.filter.range);
       const pg = s.page; const marg = { normal: { left: .7, right: .7, top: .75, bottom: .75, header: .3, footer: .3 }, narrow: { left: .25, right: .25, top: .75, bottom: .75, header: .3, footer: .3 }, wide: { left: 1, right: 1, top: 1, bottom: 1, header: .5, footer: .5 } }[pg.margins] || undefined;
@@ -561,8 +572,9 @@
       if (s.allowRanges.length) sm.allowRanges = s.allowRanges;
       if (s.protection) sm.protection = s.protection;
       const cst = []; for (const [k, st] of s.styles) if (st.cs) cst.push([k, st.cs]); if (cst.length) sm.cstags = cst;
-      const vx = s.validations.filter(d => d.promptTitle).map(d => ({ r0: d.range.r0, c0: d.range.c0, promptTitle: d.promptTitle })); if (vx.length) sm.validationsExtra = vx;
-      if (s.tables.length || s.charts.length || s.cf.length || s.filter || s.protected || s.sparklines.length || s.threads.size || s.pivots.length || s.allowRanges.length || s.protection || cst.length || vx.length) meta.sheets[s.name] = sm;
+      const vx = s.validations.filter(d => d.promptTitle || d.chips).map(d => ({ r0: d.range.r0, c0: d.range.c0, promptTitle: d.promptTitle, chips: d.chips || undefined, colors: d.chips ? d.colors : undefined })); if (vx.length) sm.validationsExtra = vx;
+      if (s.slicers && s.slicers.length) sm.slicers = s.slicers; if (s.filterHidden.size) sm.hiddenR = [...s.hiddenR]; if (s.solver) sm.solver = s.solver; if (s.freeze.split) sm.split = s.freeze;
+      if (s.tables.length || s.charts.length || s.cf.length || s.filter || s.protected || s.sparklines.length || s.threads.size || s.pivots.length || s.allowRanges.length || s.protection || cst.length || vx.length || sm.slicers || sm.solver || sm.split) meta.sheets[s.name] = sm;
       if (s.protected) {
         const o = (s.protection && s.protection.opts) || { selectLockedCells: true, selectUnlockedCells: true }; const h = s.protection && s.protection.hash;
         ws.sheetProtection = { sheet: true, ...(h && h.hashValue ? { algorithmName: h.algorithmName, hashValue: h.hashValue, saltValue: h.saltValue, spinCount: h.spinCount } : {}), selectLockedCells: o.selectLockedCells !== false, selectUnlockedCells: o.selectUnlockedCells !== false, formatCells: !!o.formatCells, formatColumns: !!o.formatColumns, formatRows: !!o.formatRows, insertColumns: !!o.insertColumns, insertRows: !!o.insertRows, insertHyperlinks: !!o.insertHyperlinks, deleteColumns: !!o.deleteColumns, deleteRows: !!o.deleteRows, sort: !!o.sort, autoFilter: !!o.autoFilter, pivotTables: !!o.pivotTables, objects: !!o.objects };
@@ -571,8 +583,8 @@
       post.sheets.push({ name: s.name, spark: Spark.toXML(s), ranges: s.protected && s.allowRanges.length ? s.allowRanges : null, legacyPw: lp || null });
     }
     for (const n of wb.listNames()) { try { X.definedNames.add(SU.fromHF(n.expr).replace(/^=/, ''), n.name); } catch (e) { console.warn('name', n, e); } }
-    meta.book = { theme: wb.theme, themeOver: wb.themeOver || undefined, customStyles: wb.customStyles.length ? wb.customStyles : undefined, styleMods: Object.keys(wb.styleMods).length ? wb.styleMods : undefined, scenarios: wb.scenarios.length ? wb.scenarios : undefined, protectStructure: wb.protectStructure || undefined, defSize: SU.defSize !== 11 ? SU.defSize : undefined };
-    if (Object.keys(meta.sheets).length || wb.theme !== 'bts' || wb.themeOver || SU.defSize !== 11 || wb.customStyles.length || Object.keys(wb.styleMods).length || wb.scenarios.length || wb.protectStructure) {
+    meta.book = { theme: wb.theme, themeOver: wb.themeOver || undefined, customStyles: wb.customStyles.length ? wb.customStyles : undefined, styleMods: Object.keys(wb.styleMods).length ? wb.styleMods : undefined, scenarios: wb.scenarios.length ? wb.scenarios : undefined, protectStructure: wb.protectStructure || undefined, defSize: SU.defSize !== 11 ? SU.defSize : undefined, watches: (wb.watches || []).length ? wb.watches : undefined, changes: (wb.changes || []).length ? wb.changes : undefined, queries: (wb.queries || []).length ? wb.queries : undefined };
+    if (Object.keys(meta.sheets).length || wb.theme !== 'bts' || wb.themeOver || SU.defSize !== 11 || wb.customStyles.length || Object.keys(wb.styleMods).length || wb.scenarios.length || wb.protectStructure || meta.book.watches || meta.book.changes || meta.book.queries) {
       const mw = X.addWorksheet('_btsmeta', { state: 'veryHidden' }); const json = JSON.stringify(meta);
       for (let i = 0, r = 1; i < json.length; i += 30000, r++) mw.getCell(r, 1).value = json.slice(i, i + 30000);
     }

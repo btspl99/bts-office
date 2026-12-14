@@ -714,7 +714,7 @@
         if (SU.isErr(va)) va = { e: 1 }; if (SU.isErr(vb)) vb = { e: 1 };
         let d;
         if (k.custom) { const ia = k.custom.indexOf(SU.valueText(va)), ib = k.custom.indexOf(SU.valueText(vb)); d = (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib); }
-        else if (k.by === 'color') { const fa = s.style(a, k.c).fill || '', fb = s.style(b, k.c).fill || ''; d = (fa === k.color ? 0 : 1) - (fb === k.color ? 0 : 1); }
+        else if (k.by === 'color' || k.by === 'font') { const want = String(k.color || '').toUpperCase(); const col = (r) => { const x = A.cellColors(s, r, k.c)[k.by === 'font' ? 'font' : 'fill']; return x === '#000000' && k.by === 'font' ? '' : x; }; d = (col(a) === want ? 0 : 1) - (col(b) === want ? 0 : 1); if (k.bottom) d = -d; }
         else { const blank = (v) => v === null || v === '' ; if (blank(va) && !blank(vb)) return 1; if (blank(vb) && !blank(va)) return -1; d = SU.cmp(va, vb); if (k.desc) d = -d; }
         if (d) return d;
       }
@@ -771,10 +771,42 @@
           const cond = f.cols[ck]; const c = +ck; const v = s.value(r, c); const t = SU.valueText(v) === '' ? '' : s.displayText(r, c);
           if (cond.values && !cond.values.includes(t)) { hidden.add(r); break; }
           if (cond.cond && !A.matchCond(cond.cond, v, t, s, f, c)) { hidden.add(r); break; }
+          if ((cond.fill !== undefined || cond.font !== undefined) && !A.colorMatch(s, r, c, cond)) { hidden.add(r); break; }
         }
       }
     }
+    if (window.Slicers) Slicers.hiddenRows(s, hidden);
     wb.setProp(s, 'filterHidden', hidden); Grid.updateSpacer();
+  };
+  /* ---------- colours (sort / filter by colour) ---------- */
+  /** effective fill / font colour of a cell as shown: conditional format, then cell style, then table style ('' = none / automatic) */
+  A.cellColors = (s, r, c) => { const st = s.style(r, c); const cf = s.cf.length ? SU.evalCF(s, r, c, wb.version) : null; const tb = s.tables.length ? Grid.tableStyleAt(s, r, c) : null; return { fill: String((cf && cf.fill) || st.fill || (tb && tb.fill) || '').toUpperCase(), font: String((cf && cf.color) || st.color || (tb && tb.color) || '').toUpperCase() }; };
+  A.colorMatch = (s, r, c, cond) => { const k = A.cellColors(s, r, c); if (cond.fill !== undefined) return k.fill === String(cond.fill).toUpperCase(); if (cond.font !== undefined) return (k.font === '#000000' ? '' : k.font) === (String(cond.font).toUpperCase() === '#000000' ? '' : String(cond.font).toUpperCase()); return true; };
+  /** distinct colours used in a column of a range: {fills:[], fonts:[]} */
+  A.columnColors = (s, g, c) => { const fills = new Set(), fonts = new Set(); for (let r = g.r0 + 1; r <= g.r1; r++) { if (s.hiddenR.has(r)) continue; const k = A.cellColors(s, r, c); fills.add(k.fill); fonts.add(k.font === '#000000' ? '' : k.font); } return { fills: [...fills], fonts: [...fonts] }; };
+  /** the range the filter/sort for the active cell works on (creating an AutoFilter when needed) */
+  function filterTarget() {
+    const s = S(); const a = s.active; let f = s.filter && SU.inRange(s.filter.range, a.r, a.c) ? s.filter : null;
+    if (!f) { const t = s.tableAt(a.r, a.c); if (t) { wb.run('Filter', () => wb.setProp(s, 'filter', { range: t.range, cols: {}, tableId: t.id })); f = s.filter; } }
+    if (!f) { if (s.filter) { BTS.toast('Only one filtered range per sheet: clear the current filter first.', { error: true }); return null; } A.toggleFilter(); f = s.filter; }
+    return f;
+  }
+  /** Filter ▸ by selected cell's value / colour / font colour (Excel's right-click Filter menu) */
+  A.filterBySelected = (kind) => {
+    if (guard('autoFilter')) return; const s = S(); const a = s.active; const f = filterTarget(); if (!f) return;
+    if (a.r <= f.range.r0) { BTS.toast('Select a cell below the header row.', { error: true }); return; }
+    const k = A.cellColors(s, a.r, a.c); let cond;
+    if (kind === 'value') { const v = s.value(a.r, a.c); cond = { values: [SU.valueText(v) === '' ? '' : s.displayText(a.r, a.c)] }; }
+    else if (kind === 'fill') cond = { fill: k.fill }; else cond = { font: k.font === '#000000' ? '' : k.font };
+    A.setFilterCol(a.c, cond); App.refreshStatus();
+  };
+  /** Sort ▸ put the selected cell's fill / font colour on top */
+  A.sortColorTop = (kind) => {
+    if (guard('sort')) return; const s = S(); const a = s.active; const k = A.cellColors(s, a.r, a.c);
+    let g = A.dataRange(); let header = A.hasHeader(s, g); const t = s.tableAt(a.r, a.c); const fl = s.filter && SU.inRange(s.filter.range, a.r, a.c) ? s.filter : null;
+    if (t) { g = t.total ? { ...t.range, r1: t.range.r1 - 1 } : t.range; header = true; } else if (fl) { g = fl.range; header = true; }
+    A.sortRange(s, g, [{ c: a.c, by: kind === 'font' ? 'font' : 'color', color: kind === 'font' ? (k.font === '#000000' ? '' : k.font) : k.fill }], header);
+    if (s.filter) wb.run('Filter', () => A.applyFilter(s));
   };
   A.matchCond = (cd, v, t, s, f, c) => {
     const lt = t.toLowerCase(), q = String(cd.v1 ?? '').toLowerCase(); const num = typeof v === 'number' ? v : null;
@@ -881,6 +913,28 @@
     Grid.renderNow(); App.refreshRibbon();
   };
 
+  /* ---------- split panes (View ▸ Split) ---------- */
+  A.toggleSplit = () => {
+    const s = S(); if (s.freeze.split) { wb.run('Remove split', () => wb.setProp(s, 'freeze', { r: 0, c: 0 })); Grid.renderNow(); App.refreshRibbon(); return; }
+    const z = Grid.z, sc = Grid.scroller; const a = s.active; const topY = sc.scrollTop / z, leftX = sc.scrollLeft / z;
+    const viewH = (sc.clientHeight - Grid.hh()) / z, viewW = (sc.clientWidth - Grid.hw()) / z;
+    let hy = s.rowTop(a.r) - topY, wx = s.colLeft(a.c) - leftX;
+    const atCorner = a.r === 0 && a.c === 0 || hy <= 0 && wx <= 0;
+    if (atCorner) { hy = Math.round(viewH / 2); wx = 0; }
+    if (hy < 0 || hy > viewH - 20) hy = 0; if (wx < 0 || wx > viewW - 20) wx = 0;
+    if (Grid.isWholeRows(s.sel)) wx = 0; if (Grid.isWholeCols(s.sel)) hy = 0;
+    if (!hy && !wx) hy = Math.round(viewH / 2);
+    wb.run('Split', () => wb.setProp(s, 'freeze', { r: 0, c: 0, split: true, hy, wx, sy: topY, sx: leftX }));
+    Grid.renderNow(); App.refreshRibbon();
+  };
+  /** drag of a split bar to pos (host px); pos < 0 removes that split */
+  A.moveSplit = (axis, pos) => {
+    const s = S(); const F = { ...s.freeze }; if (!F.split) return; const z = Grid.z;
+    if (axis === 'r') F.hy = pos < 0 ? 0 : Math.max(0, (pos - Grid.hh()) / z); else F.wx = pos < 0 ? 0 : Math.max(0, (pos - Grid.hw()) / z);
+    if (F.hy < 8) F.hy = 0; if (F.wx < 8) F.wx = 0;
+    wb.run('Split', () => wb.setProp(s, 'freeze', F.hy || F.wx ? F : { r: 0, c: 0 })); Grid.renderNow(); App.refreshRibbon();
+  };
+
   /* ---------- conditional formatting & tables & styles ---------- */
   A.CF_FORMATS = [
     { label: 'Light red fill with dark red text', fmt: { fill: '#FFC7CE', color: '#9C0006' } },
@@ -970,7 +1024,7 @@
   A.renameTable = (t, name) => {
     name = String(name || '').trim(); if (!/^[A-Za-z_\\][A-Za-z0-9_.]*$/.test(name) || /^[A-Za-z]{1,3}\d+$/.test(name)) { BTS.toast('Table names must start with a letter and contain no spaces.', { error: true }); return false; }
     if (wb.sheets.some(sh => sh.tables.some(x => x !== t && x.name.toLowerCase() === name.toLowerCase()))) { BTS.toast('That table name is already used.', { error: true }); return false; }
-    A.setTableProps(t, { name }, 'Rename table'); return true;
+    const old = t.name; A.setTableProps(t, { name }, 'Rename table'); if (window.Slicers) Slicers.tableRenamed(old, name); wb.queries && wb.queries.forEach(q => { if (q.tableName === old) q.tableName = name; }); return true;
   };
   /** apply a named cell style (themed). Tagged with cs so theme changes and Modify update it. */
   A.applyCellStyle = (name) => {

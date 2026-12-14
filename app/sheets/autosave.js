@@ -24,7 +24,7 @@
   AS.idb = { put: (k, v) => tx('readwrite', s => s.put(v, k)), get: (k) => tx('readonly', s => s.get(k)), del: (k) => tx('readwrite', s => s.delete(k)), keys: () => tx('readonly', s => s.getAllKeys()) };
 
   /* ---------- snapshot of the model ---------- */
-  const SHEET_PROPS = ['styles', 'colW', 'rowH', 'hiddenR', 'hiddenC', 'merges', 'comments', 'links', 'validations', 'cf', 'tables', 'filter', 'charts', 'images', 'page', 'freeze', 'rowCount', 'colCount', 'filterHidden', 'sparklines', 'threads', 'outlineR', 'outlineC', 'pivots', 'allowRanges', 'tabColor', 'showGrid', 'showHeadings', 'protected', 'protection', 'sel', 'active', 'scroll'];
+  const SHEET_PROPS = ['styles', 'colW', 'rowH', 'hiddenR', 'hiddenC', 'merges', 'comments', 'links', 'validations', 'cf', 'tables', 'filter', 'charts', 'images', 'page', 'freeze', 'rowCount', 'colCount', 'filterHidden', 'sparklines', 'threads', 'outlineR', 'outlineC', 'pivots', 'allowRanges', 'slicers', 'solver', 'tabColor', 'showGrid', 'showHeadings', 'protected', 'protection', 'sel', 'active', 'scroll'];
   const replacer = function (k, v) {
     if (k && k[0] === '_') return undefined;
     if (typeof v === 'function') return undefined;
@@ -48,7 +48,7 @@
     const names = []; try { wb.hf.getAllNamedExpressionsSerialized().forEach(n => names.push({ name: n.name, expression: n.expression, scope: n.scope === undefined ? null : wb.sheets.findIndex(s => s.id === n.scope), options: n.options })); } catch { }
     const snap = {
       v: 1, t: Date.now(), title: BTS.title, props: BTS.props, filePath: BTS.filePath || null,
-      book: { theme: wb.theme, themeOver: wb.themeOver, customStyles: wb.customStyles, styleMods: wb.styleMods, scenarios: wb.scenarios, protectStructure: wb.protectStructure, defSize: wb.defSize, activeIndex: wb.activeIndex, wbProps: wb.props, names },
+      book: { theme: wb.theme, themeOver: wb.themeOver, customStyles: wb.customStyles, styleMods: wb.styleMods, scenarios: wb.scenarios, protectStructure: wb.protectStructure, defSize: wb.defSize, watches: wb.watches, changes: wb.changes, queries: wb.queries, activeIndex: wb.activeIndex, wbProps: wb.props, names },
       sheets: wb.sheets.map(s => { const meta = {}; SHEET_PROPS.forEach(p => { if (s[p] !== undefined) meta[p] = s[p]; }); return { name: s.name, data: cellsOf(wb, s), meta }; }),
     };
     return JSON.stringify(snap, replacer);
@@ -60,7 +60,7 @@
     const glob = snap.book.names.filter(n => n.scope === null || n.scope === undefined || n.scope < 0).map(n => ({ name: n.name, expression: SU.fromHF(n.expression) }));
     IO.buildWorkbook(wb, snap.sheets.map(s => ({ name: s.name, data: s.data, meta: s.meta })), glob);
     for (const n of snap.book.names) if (n.scope !== null && n.scope >= 0 && wb.sheets[n.scope]) { try { wb.hf.addNamedExpression(n.name, n.expression, wb.sheets[n.scope].id, n.options); } catch (e) { console.warn('name', n.name, e); } }
-    const b = snap.book; Object.assign(wb, { theme: b.theme || 'bts', themeOver: b.themeOver || null, customStyles: b.customStyles || [], styleMods: b.styleMods || {}, scenarios: b.scenarios || [], protectStructure: b.protectStructure || null, defSize: +b.defSize || 11 });
+    const b = snap.book; Object.assign(wb, { theme: b.theme || 'bts', themeOver: b.themeOver || null, customStyles: b.customStyles || [], styleMods: b.styleMods || {}, scenarios: b.scenarios || [], protectStructure: b.protectStructure || null, defSize: +b.defSize || 11, watches: b.watches || [], changes: b.changes || [], queries: b.queries || [] });
     if (b.wbProps) wb.props = b.wbProps;
     wb.activeIndex = Math.min(Math.max(0, b.activeIndex || 0), wb.sheets.length - 1);
     wb.undoStack = []; wb.redoStack = [];
